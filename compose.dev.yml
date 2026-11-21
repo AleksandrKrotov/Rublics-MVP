@@ -1,5 +1,9 @@
 # Локальная разработка: только база, приложение — через `pnpm dev`.
 #   docker compose -f compose.dev.yml up -d
+# Отдельное имя проекта: иначе этот `db` подменил бы базу основного стека (compose.yml).
+# База здесь своя (том pgdata_dev), с данными основного стека не пересекается.
+name: rublics-dev
+
 services:
   db:
     image: postgres:16-alpine

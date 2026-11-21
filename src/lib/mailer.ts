@@ -25,13 +25,16 @@ function getTransport() {
 
 /**
  * Письмо с кодом входа. Пока SMTP не настроен, в режиме разработки
- * код печатается в консоль сервера; в продакшене это ошибка.
+ * код печатается в консоль сервера; в продакшен-сборке — только с явным
+ * LOG_LOGIN_CODES=true (локальная проверка Docker-образа). На сервере этот флаг не ставить.
  */
 export async function sendLoginCode(email: string, code: string) {
   const minutes = Math.round(authConfig.otpTtlSeconds / 60);
 
   if (!smtpConfigured()) {
-    if (process.env.NODE_ENV === "production") {
+    const logAllowed =
+      process.env.NODE_ENV !== "production" || process.env.LOG_LOGIN_CODES === "true";
+    if (!logAllowed) {
       throw new Error("SMTP не настроен: задайте SMTP_HOST и остальные SMTP_* в .env");
     }
     console.info(`\n[DEV] Код входа для ${email}: ${code} (действует ${minutes} мин)\n`);
