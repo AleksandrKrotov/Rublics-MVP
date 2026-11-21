@@ -1,0 +1,21 @@
+{
+	# Сертификат Let's Encrypt выпускается и продлевается автоматически
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# trusted_proxies не задаём: Caddy перезаписывает X-Forwarded-For реальным IP клиента,
+	# на этом держатся лимиты Better Auth по IP. Если перед Caddy появится ещё прокси/балансер —
+	# настроить trusted_proxies здесь и advanced.ipAddress.trustedProxies в src/lib/auth.ts.
+	reverse_proxy app:3000
+}

@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+FROM node:24-alpine AS base
+RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# ── Зависимости (+ prisma generate в postinstall) ──
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma.config.ts ./
+COPY prisma ./prisma
+RUN pnpm install --frozen-lockfile
+
+# ── Сборка ──
+FROM deps AS builder
+COPY . .
+RUN pnpm build
+
+# ── Миграции и seed: одноразовый сервис `migrate` в compose ──
+FROM builder AS migrate
+CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed"]
+
+# ── Рантайм ──
+FROM node:24-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+RUN addgroup -S nodejs && adduser -S nextjs -G nodejs
+COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+USER nextjs
+EXPOSE 3000
+CMD ["node", "server.js"]

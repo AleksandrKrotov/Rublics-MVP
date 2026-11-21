@@ -1,0 +1,1090 @@
+// Рубликс — схема базы данных.
+// Числа экономики (награды, пороги, цены) здесь НЕ хранятся — только в src/config/economy.ts.
+// Деньги (рублики) — Decimal(20,2), цены бумаг — Decimal(20,6), XP и монеты — Int.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ═════════════════════════════ Перечисления ═════════════════════════════
+
+enum UserKind {
+  PLAYER
+  DEMO_TRADER // добивает группы рейтинга, метка «Демо»
+  NPC // эталонный персонаж сюжета, метка «Персонаж игры»
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum NicknameStatus {
+  TEMP // «Игрок_NNNN», пока ник не выбран
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum StartRoute {
+  CALM // «Спокойный старт»
+  FAST // «Быстрый старт»
+  DEEP // «Глубокое погружение»
+}
+
+enum KnowledgeLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum LeagueTier {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum Currency {
+  RUBLIK // биржа
+  XP // уровень
+  COIN // гардероб
+}
+
+enum LedgerSource {
+  START_CAPITAL
+  START_BONUS
+  LESSON
+  TEST
+  EXAM
+  CHALLENGE
+  QUIZ
+  MISSION
+  DAILY_TASK
+  ACHIEVEMENT
+  LEVEL_REWARD // пополнение рубликов за уровень — не входит в доходность рейтинга
+  MISTAKES_REVIEW // «Разбор ошибок» — не входит в доходность рейтинга
+  TRADE
+  COMMISSION
+  PAYOUT // дивиденды и купоны, начисленные симулятором
+  PURCHASE
+  REFUND
+  LEAGUE_WEEK
+  SEASON
+  ADJUSTMENT // ручная корректировка админом
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+}
+
+enum InstrumentType {
+  STOCK
+  BOND
+  FUTURE
+  CURRENCY
+  METAL
+}
+
+enum PriceInterval {
+  M10
+  H1
+  D1
+}
+
+enum PayoutType {
+  DIVIDEND
+  COUPON
+  REDEMPTION
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum OrderType {
+  MARKET
+  LIMIT
+  STOP_LOSS
+  TAKE_PROFIT
+}
+
+enum OrderStatus {
+  NEW
+  FILLED
+  CANCELLED
+  EXPIRED
+  REJECTED
+}
+
+enum QuestionKind {
+  LESSON_TEST
+  EXAM
+  QUIZ
+  ONBOARDING
+}
+
+enum QuestionTag {
+  THEORY
+  CHART // для «Читаю графики как книгу»
+}
+
+enum AttemptKind {
+  TEST
+  EXAM
+}
+
+enum ChallengeOutcome {
+  BEST
+  NEUTRAL
+  WORST
+}
+
+enum MissionKind {
+  ONBOARDING
+  STORY
+  DAILY
+}
+
+enum MissionStatus {
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum AchievementCategory {
+  LEARNING
+  MARKET
+  RATING
+  HABITS
+  SOCIAL
+}
+
+enum AchievementRarity {
+  BRONZE
+  SILVER
+  GOLD
+  LEGEND
+  MEME
+}
+
+enum NotificationType {
+  ACHIEVEMENT
+  LEVEL_UP
+  LEAGUE
+  FRIEND_REQUEST
+  SYSTEM
+}
+
+enum ItemCategory {
+  LOOK
+  PROPERTY
+  FRAME
+  TITLE
+}
+
+enum ItemSlot {
+  HAIR
+  FACE
+  TOP
+  BOTTOM
+  SHOES
+  ACCESSORY
+  WORKPLACE
+  DECOR
+  PET
+  TRANSPORT
+  FRAME
+  TITLE
+}
+
+enum ItemRarity {
+  COMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum ItemSource {
+  SHOP
+  ACHIEVEMENT
+  SEASON
+  START
+}
+
+enum SeasonStatus {
+  PLANNED
+  ACTIVE
+  FINISHED
+}
+
+enum Eligibility {
+  OK
+  LT_3_PAPERS // меньше 3 разных бумаг
+  CONCENTRATED // доля одной бумаги > 50%
+  NO_TRADES // ни одной сделки за всё время
+}
+
+enum WeekOutcome {
+  PROMOTED
+  STAYED
+  DEMOTED
+}
+
+enum RewardType {
+  WEEK
+  SEASON
+  TIER
+  KNOWLEDGE
+}
+
+enum RewardStatus {
+  PENDING
+  CLAIMED
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  REJECTED
+}
+
+// ═════════════════════════════ Вход (Better Auth) ═════════════════════════════
+// Таблицы user/session/account/verification — формат Better Auth.
+// name и image НЕ заполняем данными VK ID (минимум данных).
+
+model User {
+  id            String   @id @default(cuid()) // постоянный внутренний id
+  publicId      Int      @unique // случайное 8-значное число, генерирует приложение
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  name          String   @default("")
+  image         String?
+  kind          UserKind @default(PLAYER)
+  role          UserRole @default(USER)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sessions          Session[]
+  accounts          Account[]
+  profile           Profile?
+  wallet            Wallet?
+  streak            Streak?
+  portfolios        Portfolio[]
+  ledger            LedgerEntry[]
+  favorites         Favorite[]
+  unlocks           AssetClassUnlock[]
+  lessonProgress    LessonProgress[]
+  testAttempts      TestAttempt[]
+  challengeAttempts ChallengeAttempt[]
+  quizRounds        QuizRound[]
+  missions          UserMission[]
+  activityDays      ActivityDay[]
+  achievements      UserAchievement[]
+  notifications     Notification[]
+  items             UserItem[]
+  savingsGoal       SavingsGoal?
+  leagueMembers     LeagueMember[]
+  seasonResults     SeasonResult[]
+  rewards           Reward[]
+  friendsRequested  Friendship[]       @relation("FriendshipRequester")
+  friendsReceived   Friendship[]       @relation("FriendshipAddressee")
+  blocking          Block[]            @relation("Blocker")
+  blockedBy         Block[]            @relation("Blocked")
+  reportsSent       Report[]           @relation("Reporter")
+  reportsReceived   Report[]           @relation("ReportTarget")
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String // "vk" и т. п.
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String // почта
+  value      String // одноразовый код
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+// ═════════════════════════════ Профиль ═════════════════════════════
+
+model Profile {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Ник НЕ уникален: людей различаем по publicId.
+  nickname             String
+  nicknameLower        String
+  nicknameStatus       NicknameStatus @default(TEMP)
+  nicknameRejectReason String?
+  nicknameChangedAt    DateTime?
+
+  characterName     String? // «Меня зовут» — имя персонажа
+  baseLook          Json? // базовый образ из экрана создания персонажа
+  activeTitleItemId String? // титул из наград; если пусто — титул по уровню
+  activeFrameItemId String?
+
+  // Приватность
+  showPortfolioStructure Boolean @default(true)
+  showShowcase           Boolean @default(true)
+
+  // Регистрация: возраст и согласие на обработку данных
+  ageConfirmedAt    DateTime? // галочка «мне есть 14 лет»
+  consentAcceptedAt DateTime?
+  consentVersion    String?
+
+  // Тест после приветствия
+  startRoute        StartRoute?
+  knowledgeLevel    KnowledgeLevel?
+  onboardingAnswers Json?
+  onboardingDoneAt  DateTime?
+  seenHints         String[]        @default([]) // контекстные подсказки, которые уже показаны
+
+  timezone             String     @default("Europe/Moscow")
+  notificationsEnabled Boolean    @default(true)
+  leagueTier           LeagueTier @default(BRONZE)
+  lastSeenAt           DateTime?
+  deletionRequestedAt  DateTime? // 30 дней на отмену
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nicknameLower])
+  @@map("profiles")
+}
+
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String
+  requester   User             @relation("FriendshipRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addresseeId String
+  addressee   User             @relation("FriendshipAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+  // "<меньший id>:<больший id>" — одна запись на пару в любом направлении
+  pairKey     String           @unique
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  acceptedAt  DateTime?
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+  @@map("friendships")
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+  @@map("blocks")
+}
+
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String
+  reporter     User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetUserId String
+  target       User         @relation("ReportTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  reason       String // NICKNAME | PROFILE | OTHER
+  comment      String?
+  status       ReportStatus @default(OPEN)
+  createdAt    DateTime     @default(now())
+  resolvedAt   DateTime?
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+// ═════════════════════════════ Валюты ═════════════════════════════
+// Wallet — кэш XP, монет и уровня. Рублики — в Portfolio.cash.
+// Любое изменение баланса — только через LedgerEntry в той же транзакции.
+
+model Wallet {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp        Int      @default(0)
+  coins     Int      @default(0)
+  level     Int      @default(1)
+  updatedAt DateTime @updatedAt
+
+  @@map("wallets")
+}
+
+model LedgerEntry {
+  id             String       @id @default(cuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  portfolioId    String? // обязателен для currency = RUBLIK
+  portfolio      Portfolio?   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  currency       Currency
+  amount         Decimal      @db.Decimal(20, 2) // + начисление, − списание
+  balanceAfter   Decimal      @db.Decimal(20, 2)
+  source         LedgerSource
+  refType        String? // "lesson", "trade", "achievement", …
+  refId          String?
+  // Ключ «награда один раз», например "lesson_read:<lessonId>"
+  idempotencyKey String?
+  createdAt      DateTime     @default(now())
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, currency, createdAt])
+  @@index([portfolioId, createdAt])
+  @@map("ledger_entries")
+}
+
+// ═════════════════════════════ Рынок ═════════════════════════════
+
+model Instrument {
+  id          String         @id @default(cuid())
+  secid       String         @unique // код MOEX: SBER, SU26238RMFS4, …
+  board       String // TQBR, TQOB, SPBFUT, …
+  isin        String?
+  name        String
+  shortName   String
+  type        InstrumentType
+  isOfz       Boolean        @default(false)
+  sector      String?
+  lotSize     Int            @default(1)
+  currency    String         @default("RUB")
+  logo        String? // путь к локальному файлу
+  description String?
+  isActive    Boolean        @default(true)
+
+  // Облигации (заложено, реализация — позже)
+  faceValue       Decimal?  @db.Decimal(20, 6)
+  couponRate      Decimal?  @db.Decimal(9, 4) // % годовых
+  accruedInterest Decimal?  @db.Decimal(20, 6) // НКД
+  maturityDate    DateTime?
+  creditRating    String?
+
+  // Фьючерсы (заложено, реализация — позже)
+  expirationDate DateTime?
+  initialMargin  Decimal?  @db.Decimal(20, 6) // ГО
+  minStep        Decimal?  @db.Decimal(20, 6)
+  stepPrice      Decimal?  @db.Decimal(20, 6)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  quote     Quote?
+  bars      PriceBar[]
+  payouts   InstrumentPayout[]
+  news      NewsInstrument[]
+  positions Position[]
+  orders    Order[]
+  trades    Trade[]
+  favorites Favorite[]
+
+  @@index([type, isActive])
+  @@map("instruments")
+}
+
+// Последняя котировка (MOEX ISS, задержка 15 мин)
+model Quote {
+  instrumentId  String     @id
+  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  last          Decimal    @db.Decimal(20, 6)
+  prevClose     Decimal?   @db.Decimal(20, 6)
+  changePct     Decimal?   @db.Decimal(9, 4)
+  tradingStatus String? // торги приостановлены и т. п.
+  updatedAt     DateTime   @updatedAt
+
+  @@map("quotes")
+}
+
+model PriceBar {
+  instrumentId String
+  instrument   Instrument    @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  interval     PriceInterval
+  ts           DateTime
+  open         Decimal       @db.Decimal(20, 6)
+  high         Decimal       @db.Decimal(20, 6)
+  low          Decimal       @db.Decimal(20, 6)
+  close        Decimal       @db.Decimal(20, 6)
+  volume       BigInt        @default(0)
+
+  @@id([instrumentId, interval, ts])
+  @@map("price_bars")
+}
+
+model InstrumentPayout {
+  id            String     @id @default(cuid())
+  instrumentId  String
+  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  type          PayoutType
+  recordDate    DateTime
+  payDate       DateTime?
+  amountPerUnit Decimal    @db.Decimal(20, 6)
+
+  @@unique([instrumentId, type, recordDate])
+  @@map("instrument_payouts")
+}
+
+model NewsArticle {
+  id          String           @id @default(cuid())
+  title       String
+  summary     String
+  body        String // markdown
+  image       String?
+  publishedAt DateTime
+  createdAt   DateTime         @default(now())
+  instruments NewsInstrument[]
+
+  @@index([publishedAt])
+  @@map("news_articles")
+}
+
+model NewsInstrument {
+  newsId       String
+  news         NewsArticle @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument  @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+
+  @@id([newsId, instrumentId])
+  @@map("news_instruments")
+}
+
+// Пройденный урок открывает класс бумаг (а не уровень)
+model AssetClassUnlock {
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assetClass InstrumentType
+  lessonId   String?
+  unlockedAt DateTime       @default(now())
+
+  @@id([userId, assetClass])
+  @@map("asset_class_unlocks")
+}
+
+// ═════════════════════════════ Портфель и сделки ═════════════════════════════
+
+model Portfolio {
+  id        String   @id @default(cuid())
+  userId    String   @unique // в MVP один портфель на человека; снять @unique, когда будет несколько
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @default("Основной")
+  cash      Decimal  @db.Decimal(20, 2) // свободные рублики (кэш; источник правды — ledger)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  positions Position[]
+  orders    Order[]
+  trades    Trade[]
+  snapshots DailySnapshot[]
+  ledger    LedgerEntry[]
+
+  @@map("portfolios")
+}
+
+model Position {
+  id           String     @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id])
+  quantity     Int // штуки (не лоты)
+  avgPrice     Decimal    @db.Decimal(20, 6)
+  openedAt     DateTime   @default(now()) // для «Терпеливый»
+  lastSellAt   DateTime?
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([portfolioId, instrumentId])
+  @@map("positions")
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  portfolioId  String
+  portfolio    Portfolio   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument  @relation(fields: [instrumentId], references: [id])
+  side         OrderSide
+  type         OrderType
+  lots         Int
+  limitPrice   Decimal?    @db.Decimal(20, 6)
+  triggerPrice Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT
+  status       OrderStatus @default(NEW)
+  rejectReason String?
+  expiresAt    DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  closedAt     DateTime?
+  trades       Trade[]
+
+  @@index([portfolioId, status])
+  @@index([instrumentId, status])
+  @@map("orders")
+}
+
+model Trade {
+  id           String     @id @default(cuid())
+  orderId      String?
+  order        Order?     @relation(fields: [orderId], references: [id])
+  portfolioId  String
+  portfolio    Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id])
+  side         OrderSide
+  quantity     Int // штуки
+  price        Decimal    @db.Decimal(20, 6)
+  amount       Decimal    @db.Decimal(20, 2)
+  commission   Decimal    @db.Decimal(20, 2)
+  realizedPnl  Decimal?   @db.Decimal(20, 2)
+  executedAt   DateTime   @default(now())
+
+  @@index([portfolioId, executedAt])
+  @@map("trades")
+}
+
+model Favorite {
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@id([userId, instrumentId])
+  @@map("favorites")
+}
+
+// Ежедневный снимок портфеля — основа TWR, просадки и рейтинга. Копим с первого дня.
+model DailySnapshot {
+  id               String    @id @default(cuid())
+  portfolioId      String
+  portfolio        Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  date             DateTime  @db.Date
+  totalValue       Decimal   @db.Decimal(20, 2)
+  cash             Decimal   @db.Decimal(20, 2)
+  positionsValue   Decimal   @db.Decimal(20, 2)
+  externalFlows    Decimal   @default(0) @db.Decimal(20, 2) // пополнения за день (уровни, «Разбор ошибок», экзамены)
+  dayReturn        Decimal?  @db.Decimal(12, 8)
+  drawdown         Decimal?  @db.Decimal(12, 8) // от пика недели
+  positionsCount   Int       @default(0)
+  maxPositionShare Decimal?  @db.Decimal(9, 6)
+  sectorsCount     Int       @default(0)
+  createdAt        DateTime  @default(now())
+
+  @@unique([portfolioId, date])
+  @@map("daily_snapshots")
+}
+
+// ═════════════════════════════ Обучение ═════════════════════════════
+
+model LearningBlock {
+  id        String     @id @default(cuid())
+  slug      String     @unique
+  order     Int
+  title     String
+  lessons   Lesson[]
+  questions Question[] // вопросы экзамена блока
+
+  @@map("learning_blocks")
+}
+
+model Lesson {
+  id                String           @id @default(cuid())
+  blockId           String
+  block             LearningBlock    @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  slug              String           @unique
+  order             Int
+  title             String
+  body              String // markdown
+  unlocksAssetClass InstrumentType?
+  unlockMessage     String?
+  questions         Question[]
+  progress          LessonProgress[]
+
+  @@index([blockId, order])
+  @@map("lessons")
+}
+
+model Question {
+  id          String           @id @default(cuid())
+  kind        QuestionKind
+  lessonId    String?
+  lesson      Lesson?          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  blockId     String?
+  block       LearningBlock?   @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  text        String
+  image       String?
+  tag         QuestionTag      @default(THEORY)
+  explanation String?
+  order       Int              @default(0)
+  options     QuestionOption[]
+
+  @@index([kind])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  text       String
+  isCorrect  Boolean  @default(false)
+  order      Int      @default(0)
+
+  @@map("question_options")
+}
+
+model LessonProgress {
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId  String
+  lesson    Lesson    @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  readAt    DateTime?
+  bestScore Int       @default(0)
+  passedAt  DateTime?
+  attempts  Int       @default(0)
+
+  @@id([userId, lessonId])
+  @@map("lesson_progress")
+}
+
+model TestAttempt {
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           AttemptKind
+  lessonId       String? // для TEST
+  blockId        String? // для EXAM
+  correct        Int
+  total          Int
+  isFirstAttempt Boolean
+  answers        Json // [{questionId, optionId, correct}]
+  createdAt      DateTime    @default(now())
+
+  @@index([userId, createdAt])
+  @@map("test_attempts")
+}
+
+model Challenge {
+  id       String             @id @default(cuid())
+  slug     String             @unique
+  order    Int
+  title    String
+  story    String
+  isScam   Boolean            @default(false) // кейс про мошенников («схема»)
+  options  ChallengeOption[]
+  attempts ChallengeAttempt[]
+
+  @@map("challenges")
+}
+
+model ChallengeOption {
+  id          String             @id @default(cuid())
+  challengeId String
+  challenge   Challenge          @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  text        String
+  outcome     ChallengeOutcome // пользователь не видит
+  consequence String // «перемотка во времени» и разбор
+  order       Int                @default(0)
+  attempts    ChallengeAttempt[]
+
+  @@map("challenge_options")
+}
+
+model ChallengeAttempt {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId String
+  challenge   Challenge        @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  optionId    String
+  option      ChallengeOption  @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  outcome     ChallengeOutcome
+  createdAt   DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@map("challenge_attempts")
+}
+
+model QuizRound {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayKey       DateTime  @db.Date // день по часовому поясу пользователя
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  correct      Int       @default(0)
+  chartCorrect Int       @default(0)
+  xpAwarded    Int       @default(0)
+  answers      Json      @default("[]")
+
+  @@index([userId, dayKey])
+  @@map("quiz_rounds")
+}
+
+model Mission {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  kind        MissionKind
+  order       Int
+  title       String
+  description String
+  steps       Json
+  users       UserMission[]
+
+  @@map("missions")
+}
+
+model UserMission {
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  missionId   String
+  mission     Mission       @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  status      MissionStatus @default(IN_PROGRESS)
+  currentStep Int           @default(0) // продолжить с того же шага
+  startedAt   DateTime      @default(now())
+  completedAt DateTime?
+
+  @@id([userId, missionId])
+  @@map("user_missions")
+}
+
+// Стрик продлевают урок, тест, челлендж, викторина. Биржа — нет.
+model Streak {
+  userId        String    @id
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  current       Int       @default(0)
+  best          Int       @default(0)
+  lastActiveDay DateTime? @db.Date
+  freezes       Int       @default(0)
+  updatedAt     DateTime  @updatedAt
+
+  @@map("streaks")
+}
+
+// Дни с учебной активностью: «дней в приложении», стрик, «Вернулся»
+model ActivityDay {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+
+  @@id([userId, day])
+  @@map("activity_days")
+}
+
+// ═════════════════════════════ Достижения и уведомления ═════════════════════════════
+// Награда (XP, монеты) берётся из economy.ts по rarity.
+
+model Achievement {
+  id              String              @id @default(cuid())
+  code            String              @unique
+  title           String
+  description     String
+  category        AchievementCategory
+  rarity          AchievementRarity
+  target          Int? // для прогресса «7/10»
+  relatedLessonId String? // мем: кнопка «Разобрать ошибку»
+  order           Int                 @default(0)
+  users           UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId String
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  progress      Int         @default(0)
+  unlockedAt    DateTime?
+  showcaseSlot  Int? // 1–3, витрина
+
+  @@id([userId, achievementId])
+  @@unique([userId, showcaseSlot])
+  @@map("user_achievements")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// ═════════════════════════════ Гардероб ═════════════════════════════
+// Стадия жилья не хранится — вычисляется из уровня.
+
+model Item {
+  id                   String        @id @default(cuid())
+  code                 String        @unique
+  name                 String
+  category             ItemCategory
+  slot                 ItemSlot
+  rarity               ItemRarity
+  price                Int? // монеты; null — не продаётся
+  isPurchasable        Boolean       @default(true)
+  requiredHousingStage Int?
+  seasonId             String?
+  season               Season?       @relation(fields: [seasonId], references: [id])
+  image                String?
+  users                UserItem[]
+  goals                SavingsGoal[]
+  rewards              Reward[]
+
+  @@map("items")
+}
+
+model UserItem {
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId          String
+  item            Item       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  source          ItemSource
+  equipped        Boolean    @default(false)
+  acquiredAt      DateTime   @default(now())
+  refundableUntil DateTime? // возврат 10 минут
+
+  @@id([userId, itemId])
+  @@map("user_items")
+}
+
+model SavingsGoal {
+  userId    String   @id // одна цель на человека
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@map("savings_goals")
+}
+
+// ═════════════════════════════ Рейтинг ═════════════════════════════
+
+model Season {
+  id       String         @id @default(cuid())
+  number   Int            @unique // 0 — пилот
+  startsAt DateTime
+  endsAt   DateTime
+  weeks    Int
+  status   SeasonStatus   @default(PLANNED)
+  leagues  League[]
+  results  SeasonResult[]
+  rewards  Reward[]
+  items    Item[]
+
+  @@map("seasons")
+}
+
+model League {
+  id        String         @id @default(cuid())
+  seasonId  String
+  season    Season         @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  week      Int
+  tier      LeagueTier
+  createdAt DateTime       @default(now())
+  members   LeagueMember[]
+  rewards   Reward[]
+
+  @@index([seasonId, week])
+  @@map("leagues")
+}
+
+model LeagueMember {
+  id          String       @id @default(cuid())
+  leagueId    String
+  league      League       @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  place       Int? // у демо-трейдеров пусто («—»)
+  placeDelta  Int          @default(0) // ▲/▼ за сутки
+  score       Decimal      @default(0) @db.Decimal(12, 4) // TWR% − k × просадка%
+  twr         Decimal      @default(0) @db.Decimal(12, 8)
+  maxDrawdown Decimal      @default(0) @db.Decimal(12, 8)
+  eligibility Eligibility  @default(OK)
+  outcome     WeekOutcome?
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([leagueId, userId])
+  @@index([userId])
+  @@map("league_members")
+}
+
+model SeasonResult {
+  seasonId    String
+  season      Season  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  place       Int
+  score       Decimal @db.Decimal(12, 4)
+  weeksPlayed Int     @default(0)
+
+  @@id([seasonId, userId])
+  @@map("season_results")
+}
+
+model Reward {
+  id        String       @id @default(cuid())
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      RewardType
+  seasonId  String?
+  season    Season?      @relation(fields: [seasonId], references: [id])
+  leagueId  String?
+  league    League?      @relation(fields: [leagueId], references: [id])
+  coins     Int          @default(0)
+  itemId    String?
+  item      Item?        @relation(fields: [itemId], references: [id])
+  status    RewardStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+  claimedAt DateTime?
+
+  @@index([userId, status])
+  @@map("rewards")
+}

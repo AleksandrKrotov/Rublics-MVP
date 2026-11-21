@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rublics-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "pnpm@12.21.0", "dev"],
+      "port": 3000
+    }
+  ]
+}

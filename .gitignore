@@ -1,0 +1,36 @@
+# dependencies
+node_modules
+.pnpm-store
+.pnp
+.pnp.*
+
+# next.js
+.next
+out
+build
+next-env.d.ts
+*.tsbuildinfo
+
+# prisma client (generated)
+src/generated
+
+# env: всё, кроме примера
+.env*
+!.env.example
+
+# claude code — личные настройки
+.claude/settings.local.json
+
+# os / office
+.DS_Store
+~$*
+
+# logs
+npm-debug.log*
+pnpm-debug.log*
+
+# testing
+coverage
+
+# misc
+*.pem

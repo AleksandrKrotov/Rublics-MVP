@@ -1,0 +1,16 @@
+# Локальная разработка: только база, приложение — через `pnpm dev`.
+#   docker compose -f compose.dev.yml up -d
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: rublics
+      POSTGRES_PASSWORD: rublics
+      POSTGRES_DB: rublics
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+
+volumes:
+  pgdata_dev:
