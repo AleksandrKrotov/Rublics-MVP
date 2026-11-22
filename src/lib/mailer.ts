@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
 import { auth as authConfig } from "@/config/economy";
+import { checkLoginCodeLogging } from "@/lib/login-code-logging";
 
 function smtpConfigured() {
   return Boolean(process.env.SMTP_HOST);
@@ -26,14 +27,17 @@ function getTransport() {
 /**
  * Письмо с кодом входа. Пока SMTP не настроен, в режиме разработки
  * код печатается в консоль сервера; в продакшен-сборке — только с явным
- * LOG_LOGIN_CODES=true (локальная проверка Docker-образа). На сервере этот флаг не ставить.
+ * LOG_LOGIN_CODES=true и локальным DOMAIN (локальная проверка Docker-образа).
+ * Нелокальный DOMAIN с этим флагом сервер не запустит (src/instrumentation.ts);
+ * здесь та же проверка повторяется на всякий случай.
  */
 export async function sendLoginCode(email: string, code: string) {
   const minutes = Math.round(authConfig.otpTtlSeconds / 60);
 
   if (!smtpConfigured()) {
+    const flag = checkLoginCodeLogging();
     const logAllowed =
-      process.env.NODE_ENV !== "production" || process.env.LOG_LOGIN_CODES === "true";
+      process.env.NODE_ENV !== "production" || (flag.enabled && flag.ok);
     if (!logAllowed) {
       throw new Error("SMTP не настроен: задайте SMTP_HOST и остальные SMTP_* в .env");
     }

@@ -534,7 +534,9 @@ model Quote {
   last          Decimal    @db.Decimal(20, 6)
   prevClose     Decimal?   @db.Decimal(20, 6)
   changePct     Decimal?   @db.Decimal(9, 4)
-  tradingStatus String? // торги приостановлены и т. п.
+  tradingStatus String? // "T" — идут торги, "N" — нет (по данным ISS)
+  priceAt       DateTime? // момент последней сделки на бирже (с задержкой 15 мин)
+  syncedAt      DateTime   @default(now()) // когда worker последний раз получил данные
   updatedAt     DateTime   @updatedAt
 
   @@map("quotes")
@@ -641,24 +643,26 @@ model Position {
 }
 
 model Order {
-  id           String      @id @default(cuid())
-  portfolioId  String
-  portfolio    Portfolio   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  instrumentId String
-  instrument   Instrument  @relation(fields: [instrumentId], references: [id])
-  side         OrderSide
-  type         OrderType
-  lots         Int
-  limitPrice   Decimal?    @db.Decimal(20, 6)
-  triggerPrice Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT
-  status       OrderStatus @default(NEW)
-  rejectReason String?
-  expiresAt    DateTime?
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
-  closedAt     DateTime?
-  trades       Trade[]
+  id            String      @id @default(cuid())
+  portfolioId   String
+  portfolio     Portfolio   @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  instrumentId  String
+  instrument    Instrument  @relation(fields: [instrumentId], references: [id])
+  side          OrderSide
+  type          OrderType
+  lots          Int
+  limitPrice    Decimal?    @db.Decimal(20, 6)
+  triggerPrice  Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT
+  status        OrderStatus @default(NEW)
+  clientOrderId String? // ключ от клиента: повторное нажатие не создаёт вторую сделку
+  rejectReason  String?
+  expiresAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  closedAt      DateTime?
+  trades        Trade[]
 
+  @@unique([portfolioId, clientOrderId])
   @@index([portfolioId, status])
   @@index([instrumentId, status])
   @@map("orders")

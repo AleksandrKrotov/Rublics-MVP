@@ -20,6 +20,11 @@ RUN pnpm build
 FROM builder AS migrate
 CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed"]
 
+# ── Фоновый worker: котировки MOEX ISS и ночной снимок портфелей ──
+FROM builder AS worker
+ENV NODE_ENV=production
+CMD ["pnpm", "exec", "tsx", "src/worker/index.ts"]
+
 # ── Рантайм ──
 FROM node:24-alpine AS runner
 WORKDIR /app

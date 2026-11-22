@@ -36,6 +36,7 @@ Next.js + PostgreSQL + Prisma + Better Auth, всё запускается че�
    | `db`      | PostgreSQL 16, данные в томе `pgdata`                            |
    | `migrate` | применяет миграции Prisma и seed (достижения, компании) и завершается |
    | `app`     | приложение Next.js (порт наружу не открыт)                        |
+   | `worker`  | котировки MOEX ISS раз в 5 минут и ночной снимок портфелей (один экземпляр) |
    | `caddy`   | прокси на портах 80/443                                          |
 
    Миграции и seed применяются сами при каждом запуске; seed можно запускать повторно.
@@ -51,6 +52,7 @@ Next.js + PostgreSQL + Prisma + Better Auth, всё запускается че�
 ```bash
 docker compose ps                       # статус сервисов
 docker compose logs -f app              # логи приложения
+docker compose logs -f worker           # загрузка котировок и снимки портфелей
 docker compose up -d --build app        # пересобрать после изменений в коде
 docker compose run --rm migrate         # повторно применить миграции и seed
 docker compose exec db psql -U rublics  # консоль базы
@@ -66,7 +68,7 @@ docker compose down -v                  # остановить и УДАЛИТЬ
 - `BETTER_AUTH_URL=https://rublics.ru`;
 - `ACME_EMAIL` — почта для уведомлений о сертификате;
 - `SMTP_*` — российский SMTP для писем с кодом;
-- **`LOG_LOGIN_CODES` не ставить** — иначе коды входа окажутся в логах;
+- **`LOG_LOGIN_CODES` не ставить** — иначе коды входа окажутся в логах. Защита: с этим флагом приложение не запустится, если `DOMAIN` (или `BETTER_AUTH_URL`) — не localhost, и напишет причину в `docker compose logs app`;
 - надёжный `POSTGRES_PASSWORD` и свой `BETTER_AUTH_SECRET`.
 
 ## Разработка без Docker-приложения
@@ -77,6 +79,7 @@ docker compose down -v                  # остановить и УДАЛИТЬ
 docker compose -f compose.dev.yml up -d   # Postgres на 127.0.0.1:5432
 pnpm install
 pnpm db:deploy && pnpm db:seed
+pnpm worker                               # котировки MOEX ISS (в отдельном терминале)
 pnpm dev                                  # http://localhost:3000
 ```
 
