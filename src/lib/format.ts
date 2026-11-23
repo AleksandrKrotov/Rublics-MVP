@@ -70,9 +70,27 @@ function isMskMidnight(d: Date) {
   return formatTimeMsk(d) === "00:00";
 }
 
-/** Строка статуса котировки: идут ли торги и на какой момент цена. */
-export function quoteStatusText(q: { tradingStatus: string | null; priceAt: Date | null }) {
-  const trading = q.tradingStatus === "T";
+const WEEKDAY_ACC = ["в воскресенье", "в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу"];
+
+/** «сегодня в 19:05», «завтра в 07:00», «в понедельник, 24 ноября, в 07:00». */
+export function formatOpensAt(d: Date, now: Date = new Date()) {
+  const dayKey = (x: Date) => new Date(x.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const diffDays = Math.round(
+    (new Date(`${dayKey(d)}T00:00:00Z`).getTime() - new Date(`${dayKey(now)}T00:00:00Z`).getTime()) / 86_400_000,
+  );
+  const time = formatTimeMsk(d);
+  if (diffDays === 0) return `сегодня в ${time}`;
+  if (diffDays === 1) return `завтра в ${time}`;
+  const weekday = WEEKDAY_ACC[new Date(`${dayKey(d)}T00:00:00Z`).getUTCDay()];
+  return `${weekday}, ${formatDateMsk(d)}, в ${time}`;
+}
+
+/**
+ * Строка статуса котировки: идут ли торги и на какой момент цена.
+ * open — по расписанию биржи (статус ISS запаздывает на 15 минут); если не передан — по статусу ISS.
+ */
+export function quoteStatusText(q: { tradingStatus: string | null; priceAt: Date | null }, open?: boolean) {
+  const trading = open ?? q.tradingStatus === "T";
   if (!q.priceAt) return trading ? "Идут торги" : "Торги закрыты";
   if (trading) return `Идут торги · цена на ${formatTimeMsk(q.priceAt)}`;
   if (isMskMidnight(q.priceAt)) return `Торги закрыты · цена закрытия ${formatDateMsk(q.priceAt)}`;

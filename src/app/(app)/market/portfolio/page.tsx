@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { BackLink } from "@/components/back-link";
 import { getPortfolioView } from "@/lib/market/queries";
-import { requireUser } from "@/lib/session";
+import { requireReadyPlayer } from "@/lib/player";
 import { PortfolioView } from "./portfolio-view";
 
 async function PortfolioScreen() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const view = await getPortfolioView(user.id);
   if (!view) return <p className="text-muted-foreground">Портфель не найден.</p>;
   return <PortfolioView view={view} />;

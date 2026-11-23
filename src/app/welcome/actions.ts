@@ -3,23 +3,20 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { auth as authConfig } from "@/config/economy";
+import { parseInput } from "@/lib/action-input";
 import { db } from "@/lib/db";
-import { consentNeeds } from "@/lib/player";
-import { requireUser } from "@/lib/session";
+import { consentNeeds, requirePlayer } from "@/lib/player";
 
 const input = z.object({ ageConfirmed: z.boolean(), consentAccepted: z.boolean() });
 
 /** Фиксирует возраст (один раз) и согласие текущей версии. */
 export async function acceptConsent(raw: z.input<typeof input>) {
-  const user = await requireUser();
-  const { ageConfirmed, consentAccepted } = input.parse(raw);
+  const { user, profile } = await requirePlayer();
+  const parsed = parseInput(input, raw);
+  if (!parsed.ok) return parsed;
+  const { ageConfirmed, consentAccepted } = parsed.data;
 
-  const profile = await db.profile.findUniqueOrThrow({
-    where: { userId: user.id },
-    select: { ageConfirmedAt: true, consentVersion: true },
-  });
   const needs = consentNeeds(profile);
-
   if ((needs.needAge && !ageConfirmed) || (needs.needConsent && !consentAccepted)) {
     return { ok: false as const, error: "Отметь все пункты, чтобы продолжить." };
   }

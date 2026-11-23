@@ -34,3 +34,7 @@ coverage
 
 # misc
 *.pem
+
+# тесты
+test-results
+playwright-report

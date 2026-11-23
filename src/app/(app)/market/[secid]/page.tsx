@@ -6,23 +6,28 @@ import { MoneyChange, PctChange } from "@/components/market/change";
 import { FavoriteButton } from "@/components/market/favorite-button";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { PriceChart } from "@/components/market/price-chart";
-import { QuoteStatus } from "@/components/market/quote-status";
+import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
 import { buttonVariants } from "@/components/ui/button";
 import { formatInt, formatMoney, formatPrice, plural } from "@/lib/format";
-import { getInstrumentView } from "@/lib/market/queries";
-import { requireUser } from "@/lib/session";
+import { getInstrumentView, getMarketView } from "@/lib/market/queries";
+import { requireReadyPlayer } from "@/lib/player";
+import { safeDecode } from "@/lib/safe-redirect";
 import { cn } from "@/lib/utils";
 
 async function InstrumentScreen({ params }: { params: Promise<{ secid: string }> }) {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const { secid } = await params;
-  const view = await getInstrumentView(user.id, decodeURIComponent(secid));
+  const [view, market] = await Promise.all([
+    getInstrumentView(user.id, safeDecode(secid)),
+    getMarketView(),
+  ]);
   if (!view) notFound();
 
   const q = view.quote;
   const dayAbs = q?.prevClose ? Number(q.last) - Number(q.prevClose) : null;
   const pos = view.position;
-  const canTrade = Boolean(q && !q.stale);
+  // Сделки — только во время торгов и при свежих данных
+  const canTrade = Boolean(q && !q.stale && market.open);
 
   return (
     <div className="space-y-6">
@@ -49,7 +54,7 @@ async function InstrumentScreen({ params }: { params: Promise<{ secid: string }>
           </p>
         )}
         {q && dayAbs == null && <PctChange value={q.changePct} className="text-sm" />}
-        <QuoteStatus quote={q} />
+        <QuoteStatus quote={q} market={market} />
       </div>
 
       <PriceChart secid={view.secid} />
@@ -83,6 +88,8 @@ async function InstrumentScreen({ params }: { params: Promise<{ secid: string }>
           В одном лоте {formatInt(view.lotSize)} {plural(view.lotSize, ["акция", "акции", "акций"])}.
         </p>
       </section>
+
+      <MarketClosedNotice market={market} />
 
       <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] grid grid-cols-2 gap-3 bg-background/95 py-2 backdrop-blur">
         {canTrade ? (

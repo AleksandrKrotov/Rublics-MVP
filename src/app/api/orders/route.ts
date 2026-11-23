@@ -1,12 +1,13 @@
 import { isSameOrigin, jsonError } from "@/lib/api";
 import { db } from "@/lib/db";
-import { getUserOrNull } from "@/lib/session";
+import { readyPlayerOrResponse } from "@/lib/player";
 import { executeMarketOrder, marketOrderInput, TradeError } from "@/lib/trading/execute";
 
 /** Рыночная заявка: покупка или продажа по последней цене. */
 export async function POST(request: Request) {
-  const user = await getUserOrNull();
-  if (!user) return jsonError(401, "UNAUTHORIZED", "Нужно войти.");
+  // Вход, согласие и пройденный тест — иначе 401 / 403
+  const { user, response } = await readyPlayerOrResponse();
+  if (response) return response;
   if (!isSameOrigin(request)) return jsonError(403, "FORBIDDEN", "Запрос с чужого сайта.");
 
   let body: unknown;

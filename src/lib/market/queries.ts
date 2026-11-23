@@ -2,6 +2,7 @@ import "server-only";
 import { marketData } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { getMarketState } from "@/lib/market/calendar-store";
 import { addDays, dayKeyToDbDate, mskDayKey, mskDayStart } from "@/lib/market/time";
 import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 
@@ -13,6 +14,20 @@ type QuoteLike = { syncedAt: Date } | null | undefined;
 export function isStale(quote: QuoteLike) {
   return !quote || Date.now() - quote.syncedAt.getTime() > marketData.staleAfterMinutes * 60_000;
 }
+
+/** Состояние биржи по расписанию — для экранов (даты строками). */
+export async function getMarketView() {
+  const now = new Date();
+  const s = await getMarketState(db, now);
+  return {
+    open: s.open,
+    opensAt: s.opensAt?.toISOString() ?? null,
+    closesAt: s.closesAt?.toISOString() ?? null,
+    calendarKnown: s.calendarKnown,
+    now: now.toISOString(),
+  };
+}
+export type MarketView = Awaited<ReturnType<typeof getMarketView>>;
 
 /** Данные котировки для клиента (числа строками — без потери точности). */
 function quoteDto(q: {

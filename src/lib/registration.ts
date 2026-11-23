@@ -1,19 +1,16 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { generatePublicId, tempNickname } from "@/lib/public-id";
-import { market, profile } from "@/config/economy";
+import { pickUniquePublicId, tempNickname } from "@/lib/public-id";
+import { market } from "@/config/economy";
 
 /**
  * Случайный publicId, которого ещё нет в базе.
  * Окончательную уникальность гарантирует @unique в БД (на случай гонки двух регистраций).
  */
 export async function generateUniquePublicId(): Promise<number> {
-  for (let attempt = 0; attempt < profile.publicIdMaxAttempts; attempt++) {
-    const publicId = generatePublicId();
-    const taken = await db.user.findUnique({ where: { publicId }, select: { id: true } });
-    if (!taken) return publicId;
-  }
-  throw new Error("Не удалось подобрать свободный publicId");
+  return pickUniquePublicId(
+    async (publicId) => Boolean(await db.user.findUnique({ where: { publicId }, select: { id: true } })),
+  );
 }
 
 /**

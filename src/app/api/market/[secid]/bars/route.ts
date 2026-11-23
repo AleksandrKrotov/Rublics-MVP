@@ -3,15 +3,15 @@ import { marketData } from "@/config/economy";
 import { jsonError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { mskDayKey, mskDayStart } from "@/lib/market/time";
-import { getUserOrNull } from "@/lib/session";
+import { readyPlayerOrResponse } from "@/lib/player";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const timeframe = z.enum(["day", "week", "month", "year"]);
 
 /** Точки графика из нашей БД (свечи от worker). Браузер к Мосбирже не ходит. */
 export async function GET(request: Request, ctx: RouteContext<"/api/market/[secid]/bars">) {
-  const user = await getUserOrNull();
-  if (!user) return jsonError(401, "UNAUTHORIZED", "Нужно войти.");
+  const { response } = await readyPlayerOrResponse();
+  if (response) return response;
 
   const tf = timeframe.safeParse(new URL(request.url).searchParams.get("tf") ?? "day");
   if (!tf.success) return jsonError(400, "BAD_REQUEST", "Неизвестный период.");

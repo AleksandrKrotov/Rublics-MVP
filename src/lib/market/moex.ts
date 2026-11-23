@@ -1,30 +1,60 @@
 // Клиент MOEX ISS (iss.moex.com): бесплатные данные с задержкой 15 минут.
 // Вызывается только с сервера (worker); браузер к Мосбирже не ходит.
+// Всё, что пришло от ISS, проверяется: мусор (не число, ≤ 0, кривая дата) отбрасывается,
+// а не попадает в базу. Лучше «нет данных», чем неверная цена.
 
 import { marketData } from "@/config/economy";
+import type { MarketCalendar } from "@/lib/market/schedule";
 import { parseMsk } from "@/lib/market/time";
 
 const ISS = "https://iss.moex.com/iss";
 const SHARES = `${ISS}/engines/stock/markets/shares`;
+/** Защита от бесконечного листания, если ISS начнёт отдавать одно и то же. */
+const MAX_CANDLE_PAGES = 20;
 
 type IssTable = { columns: string[]; data: unknown[][] };
 
-async function issGet(url: string): Promise<Record<string, IssTable>> {
+async function issGet(url: string): Promise<Record<string, unknown>> {
   const res = await fetch(url, {
     headers: { "User-Agent": "rublics-mvp" },
     signal: AbortSignal.timeout(marketData.requestTimeoutSeconds * 1000),
   });
   if (!res.ok) throw new Error(`ISS ${res.status} ${url}`);
-  return res.json();
+  const json: unknown = await res.json();
+  if (!json || typeof json !== "object") throw new Error(`ISS: неожиданный ответ ${url}`);
+  return json as Record<string, unknown>;
 }
 
-function rows(table: IssTable | undefined): Record<string, unknown>[] {
-  if (!table) return [];
+function isTable(t: unknown): t is IssTable {
+  return (
+    !!t &&
+    typeof t === "object" &&
+    Array.isArray((t as IssTable).columns) &&
+    Array.isArray((t as IssTable).data) &&
+    (t as IssTable).data.every(Array.isArray)
+  );
+}
+
+/** Таблица ISS → строки-объекты. Нет таблицы или она кривая — пусто. */
+export function rows(table: unknown): Record<string, unknown>[] {
+  if (!isTable(table)) return [];
   return table.data.map((r) => Object.fromEntries(table.columns.map((c, i) => [c, r[i]])));
 }
 
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const finite = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/** Цена: только конечное число больше нуля. */
+export const price = (v: unknown) => {
+  const n = finite(v);
+  return n != null && n > 0 ? n : null;
+};
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+/** Время ISS (МСК) → Date; кривая строка → null. */
+export function mskDate(v: unknown): Date | null {
+  const s = str(v);
+  if (!s || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) return null;
+  const d = parseMsk(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 export type IssQuote = {
   secid: string;
@@ -39,47 +69,57 @@ export type IssQuote = {
   priceAt: Date | null;
 };
 
-/** Текущие данные по списку бумаг одного режима торгов (один запрос). */
-export async function fetchQuotes(board: string, secids: string[]): Promise<IssQuote[]> {
-  if (secids.length === 0) return [];
-  const url =
-    `${SHARES}/boards/${board}/securities.json?iss.meta=off&iss.only=securities,marketdata` +
-    `&securities=${secids.map(encodeURIComponent).join(",")}`;
-  const json = await issGet(url);
-  const market = new Map(rows(json.marketdata).map((r) => [r.SECID as string, r]));
-
-  return rows(json.securities).map((s) => {
-    const m = market.get(s.SECID as string) ?? {};
-    const prevClose = num(s.PREVPRICE);
-    const last = num(m.LAST) ?? num(m.LCURRENTPRICE) ?? prevClose;
-    const traded = num(m.LAST) != null;
+/** Разбор ответа securities+marketdata (отдельно — чтобы проверять тестами). */
+export function parseQuotes(json: Record<string, unknown>): IssQuote[] {
+  const market = new Map(rows(json.marketdata).map((r) => [r.SECID, r]));
+  const out: IssQuote[] = [];
+  for (const s of rows(json.securities)) {
+    const secid = str(s.SECID);
+    const board = str(s.BOARDID);
+    if (!secid || !board) continue;
+    const m = market.get(secid) ?? {};
+    const prevClose = price(s.PREVPRICE);
+    const lastTrade = price(m.LAST);
+    const last = lastTrade ?? price(m.LCURRENTPRICE) ?? prevClose;
 
     let priceAt: Date | null = null;
     const sysDate = str(m.SYSTIME)?.slice(0, 10);
-    if (traded && sysDate && str(m.TIME)) priceAt = parseMsk(`${sysDate} ${m.TIME}`);
+    if (lastTrade != null && sysDate && str(m.TIME)) priceAt = mskDate(`${sysDate} ${m.TIME}`);
     // Сегодня сделок не было: цена закрытия прошлого дня, время неизвестно —
     // ставим полночь этого дня, интерфейс покажет только дату.
-    else if (str(s.PREVDATE)) priceAt = parseMsk(`${s.PREVDATE} 00:00:00`);
+    else if (str(s.PREVDATE)) priceAt = mskDate(`${s.PREVDATE} 00:00:00`);
 
+    const reportedPct = finite(m.LASTTOPREVPRICE);
     const changePct =
-      traded && num(m.LASTTOPREVPRICE) != null
-        ? num(m.LASTTOPREVPRICE)
+      lastTrade != null && reportedPct != null
+        ? reportedPct
         : last != null && prevClose
           ? ((last - prevClose) / prevClose) * 100
           : null;
 
-    return {
-      secid: s.SECID as string,
-      board: s.BOARDID as string,
-      lotSize: num(s.LOTSIZE),
+    const lot = finite(s.LOTSIZE);
+    out.push({
+      secid,
+      board,
+      lotSize: lot != null && Number.isInteger(lot) && lot > 0 ? lot : null,
       isin: str(s.ISIN),
       last,
       prevClose,
       changePct,
       tradingStatus: str(m.TRADINGSTATUS),
       priceAt,
-    };
-  });
+    });
+  }
+  return out;
+}
+
+/** Текущие данные по списку бумаг одного режима торгов (один запрос). */
+export async function fetchQuotes(board: string, secids: string[]): Promise<IssQuote[]> {
+  if (secids.length === 0) return [];
+  const url =
+    `${SHARES}/boards/${board}/securities.json?iss.meta=off&iss.only=securities,marketdata` +
+    `&securities=${secids.map(encodeURIComponent).join(",")}`;
+  return parseQuotes(await issGet(url));
 }
 
 export type IssInterval = "M10" | "H1" | "D1";
@@ -94,31 +134,63 @@ export type IssCandle = {
   volume: number;
 };
 
+/** Строка свечи → свеча или null, если в ней мусор. */
+export function parseCandle(r: Record<string, unknown>): IssCandle | null {
+  const ts = mskDate(r.begin);
+  const open = price(r.open);
+  const high = price(r.high);
+  const low = price(r.low);
+  const close = price(r.close);
+  if (!ts || open == null || high == null || low == null || close == null || high < low) return null;
+  const volume = finite(r.volume);
+  return { ts, open, high, low, close, volume: volume != null && volume >= 0 ? volume : 0 };
+}
+
 /** Свечи с даты `from` (YYYY-MM-DD, МСК). ISS отдаёт до 500 строк — листаем через start. */
 export async function fetchCandles(
   board: string,
   secid: string,
   interval: IssInterval,
   from: string,
-): Promise<IssCandle[]> {
-  const out: IssCandle[] = [];
-  for (let start = 0; ; ) {
+): Promise<{ candles: IssCandle[]; skipped: number }> {
+  const candles: IssCandle[] = [];
+  let skipped = 0;
+  for (let start = 0, page = 0; page < MAX_CANDLE_PAGES; page++) {
     const url =
       `${SHARES}/boards/${board}/securities/${encodeURIComponent(secid)}/candles.json` +
       `?iss.meta=off&interval=${ISS_INTERVAL[interval]}&from=${from}&start=${start}`;
-    const page = rows((await issGet(url)).candles);
-    for (const r of page) {
-      out.push({
-        ts: parseMsk(r.begin as string),
-        open: r.open as number,
-        high: r.high as number,
-        low: r.low as number,
-        close: r.close as number,
-        volume: num(r.volume) ?? 0,
-      });
+    const list = rows((await issGet(url)).candles);
+    for (const r of list) {
+      const c = parseCandle(r);
+      if (c) candles.push(c);
+      else skipped++;
     }
-    if (page.length < 500) break;
-    start += page.length;
+    if (list.length < 500) break;
+    start += list.length;
   }
-  return out;
+  return { candles, skipped };
+}
+
+/** Календарь торгов фондового рынка: дни недели + исключения (праздники, выходные без торгов). */
+export function parseCalendar(json: Record<string, unknown>, fetchedAt: Date): MarketCalendar | null {
+  const weekly: Record<string, boolean> = {};
+  for (const r of rows(json.timetable)) {
+    const wd = finite(r.week_day);
+    const work = finite(r.is_work_day);
+    if (wd != null && wd >= 1 && wd <= 7 && (work === 0 || work === 1)) weekly[String(wd)] = work === 1;
+  }
+  if (Object.keys(weekly).length !== 7) return null; // без полной недели календарю не доверяем
+
+  const exceptions: Record<string, boolean> = {};
+  for (const r of rows(json.dailytable)) {
+    const date = str(r.date);
+    const work = finite(r.is_work_day);
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && (work === 0 || work === 1)) exceptions[date] = work === 1;
+  }
+  return { weekly, exceptions, fetchedAt: fetchedAt.toISOString() };
+}
+
+export async function fetchCalendar(): Promise<MarketCalendar | null> {
+  const json = await issGet(`${ISS}/engines/stock.json?iss.meta=off&iss.only=timetable,dailytable`);
+  return parseCalendar(json, new Date());
 }

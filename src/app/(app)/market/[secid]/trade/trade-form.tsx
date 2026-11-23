@@ -8,6 +8,7 @@ import { market } from "@/config/economy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatInt, formatMoney, formatPct, formatPrice, plural } from "@/lib/format";
+import { calcTrade, maxBuyLots } from "@/lib/trading/calc";
 import { cn } from "@/lib/utils";
 
 type Side = "BUY" | "SELL";
@@ -35,12 +36,15 @@ type Result = {
 const shares = (n: number) => plural(n, ["акция", "акции", "акций"]);
 const lotsWord = (n: number) => plural(n, ["лот", "лота", "лотов"]);
 
-/** Предпросмотр сумм (окончательно считает сервер, по той же формуле). */
-function preview(price: number, lots: number, lotSize: number) {
-  const quantity = lots * lotSize;
-  const amount = Math.round(price * quantity * 100) / 100;
-  const commission = Math.round(amount * market.commissionRate * 100) / 100;
-  return { quantity, amount, commission };
+/** Предпросмотр сумм — та же формула, что на сервере (src/lib/trading/calc.ts). */
+function preview(price: string, lots: number, lotSize: number, side: Side) {
+  const c = calcTrade({ price, lots, lotSize, commissionRate: market.commissionRate, side });
+  return {
+    quantity: c.quantity,
+    amount: c.amount.toNumber(),
+    commission: c.commission.toNumber(),
+    total: c.total.toNumber(),
+  };
 }
 
 export function TradeForm(props: Props) {
@@ -53,16 +57,20 @@ export function TradeForm(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
-  const p = Number(price);
   const cash = Number(props.cash);
   const lots = Number.parseInt(lotsText, 10);
   const lotsValid = Number.isInteger(lots) && lots >= 1 && lots <= market.maxLotsPerOrder;
-  const { quantity, amount, commission } = preview(p, lotsValid ? lots : 0, props.lotSize);
-  const total = side === "BUY" ? amount + commission : amount - commission;
+  const { quantity, amount, commission, total } = preview(price, lotsValid ? lots : 0, props.lotSize, side);
 
   const maxLots =
     side === "BUY"
-      ? Math.max(0, Math.floor(cash / (p * props.lotSize * (1 + market.commissionRate))))
+      ? maxBuyLots({
+          cash: props.cash,
+          price,
+          lotSize: props.lotSize,
+          commissionRate: market.commissionRate,
+          limit: market.maxLotsPerOrder,
+        })
       : Math.floor(props.positionQty / props.lotSize);
 
   const problem = !lotsValid

@@ -4,11 +4,11 @@ import { ChevronRight } from "lucide-react";
 import { MoneyChange } from "@/components/market/change";
 import { formatMoney } from "@/lib/format";
 import { getPortfolioView, getStockList } from "@/lib/market/queries";
-import { requireUser } from "@/lib/session";
+import { requireReadyPlayer } from "@/lib/player";
 import { StockList } from "./stock-list";
 
 async function PortfolioCard() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const view = await getPortfolioView(user.id);
   if (!view) return null;
   return (
@@ -30,7 +30,7 @@ async function PortfolioCard() {
 }
 
 async function Stocks() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const items = await getStockList(user.id);
   return <StockList items={items} />;
 }

@@ -11,6 +11,22 @@ export function generatePublicId(): number {
   return randomInt(min, max + 1);
 }
 
+/**
+ * Подбор свободного publicId: генерируем, пока не найдём незанятый, не больше maxAttempts раз.
+ * isTaken — проверка в БД (передаётся снаружи, чтобы логику можно было тестировать).
+ */
+export async function pickUniquePublicId(
+  isTaken: (id: number) => Promise<boolean>,
+  generate: () => number = generatePublicId,
+  maxAttempts: number = profile.publicIdMaxAttempts,
+): Promise<number> {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const id = generate();
+    if (!(await isTaken(id))) return id;
+  }
+  throw new Error("Не удалось подобрать свободный publicId");
+}
+
 /** Временный ник до выбора своего: «Игрок_NNNN» (последние 4 цифры publicId). */
 export function tempNickname(publicId: number): string {
   return `${profile.nickname.tempPrefix}${String(publicId).slice(-4)}`;

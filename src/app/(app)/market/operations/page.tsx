@@ -5,11 +5,11 @@ import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { formatDateMsk, formatInt, formatMoney, formatPrice, formatTimeMsk } from "@/lib/format";
 import { getOperations } from "@/lib/market/queries";
 import { mskDayKey } from "@/lib/market/time";
-import { requireUser } from "@/lib/session";
+import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
 
 async function Operations() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const ops = await getOperations(user.id);
 
   if (ops.length === 0) {

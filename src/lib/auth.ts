@@ -7,9 +7,11 @@ import { emailOTP } from "better-auth/plugins";
 import { auth as authConfig } from "@/config/economy";
 import { db } from "@/lib/db";
 import { sendLoginCode } from "@/lib/mailer";
+import { clearOtpCooldown, reserveOtpSend } from "@/lib/otp-cooldown";
 import { generateUniquePublicId, initNewUser } from "@/lib/registration";
 
 const SEND_OTP_PATH = "/email-otp/send-verification-otp";
+const SIGN_IN_OTP_PATH = "/sign-in/email-otp";
 
 export const auth = betterAuth({
   appName: "Рубликс",
@@ -44,25 +46,24 @@ export const auth = betterAuth({
   hooks: {
     // Повторная отправка кода на ту же почту — не чаще раза в минуту
     // (встроенный лимит Better Auth считает по IP, а не по почте).
+    // Атомарная бронь: параллельные запросы не проскочат паузу.
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== SEND_OTP_PATH) return;
-      const email = String(ctx.body?.email ?? "").toLowerCase();
-      const type = String(ctx.body?.type ?? "");
-      const last = await db.verification.findFirst({
-        where: { identifier: `${type}-otp-${email}` },
-        orderBy: { createdAt: "desc" },
-        select: { createdAt: true },
-      });
-      if (!last) return;
-      const waitMs = authConfig.otpResendCooldownSeconds * 1000 - (Date.now() - last.createdAt.getTime());
-      if (waitMs > 0) {
-        const seconds = Math.ceil(waitMs / 1000);
+      const email = String(ctx.body?.email ?? "").toLowerCase().slice(0, 320);
+      const type = String(ctx.body?.type ?? "").slice(0, 32);
+      const reservation = await reserveOtpSend(type, email);
+      if (!reservation.ok) {
         throw new APIError("TOO_MANY_REQUESTS", {
           code: "RESEND_COOLDOWN",
-          message: `Новый код можно запросить через ${seconds} сек.`,
-          retryAfter: seconds,
+          message: `Новый код можно запросить через ${reservation.waitSeconds} сек.`,
+          retryAfter: reservation.waitSeconds,
         });
       }
+    }),
+    // Вход по коду удался — пауза защищала неиспользованный код, снимаем её
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== SIGN_IN_OTP_PATH || !ctx.context.newSession) return;
+      await clearOtpCooldown("sign-in", String(ctx.body?.email ?? "").toLowerCase().slice(0, 320));
     }),
   },
 

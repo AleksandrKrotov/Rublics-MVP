@@ -1,0 +1,158 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import path from "node:path";
+import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { auth } from "../../src/config/economy";
+
+const ROOT = path.resolve(__dirname, "../..");
+export const BASE = process.env.E2E_BASE_URL ?? "http://localhost";
+
+function compose(args: string[]): string {
+  return execFileSync("docker", ["compose", ...args], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+/** SQL в контейнере базы; возвращает строки результата. */
+export function sql(query: string): string[] {
+  return compose(["exec", "-T", "db", "psql", "-U", "rublics", "-d", "rublics", "-tAc", query])
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+const esc = (s: string) => s.replace(/'/g, "''");
+
+/** Переключатель «биржа открыта/закрыта» (работает только с E2E_TEST_HOOKS=true на localhost). null — по расписанию. */
+export function setMarketOpen(open: boolean | null) {
+  if (open === null) {
+    sql(`delete from app_state where key = 'e2e_market_override'`);
+    return;
+  }
+  sql(
+    `insert into app_state (key, value, "updatedAt") values ('e2e_market_override', '{"open": ${open}}', now())
+     on conflict (key) do update set value = excluded.value, "updatedAt" = now()`,
+  );
+}
+
+export function uniqueEmail(tag: string) {
+  return `e2e-${tag}-${Date.now()}-${Math.floor(Math.random() * 1e4)}@rublics.test`;
+}
+
+/** Код входа из логов app (LOG_LOGIN_CODES=true). Ждёт появления до 15 секунд. */
+export async function loginCode(email: string): Promise<string> {
+  const re = new RegExp(`Код входа для ${email.replace(/[.+]/g, "\\$&")}: (\\d{6})`, "g");
+  for (let i = 0; i < 30; i++) {
+    const logs = compose(["logs", "app", "--no-log-prefix", "--since", "5m"]);
+    const codes = [...logs.matchAll(re)].map((m) => m[1]);
+    if (codes.length) return codes.at(-1)!;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Нет кода входа для ${email} в логах app`);
+}
+
+/** Вход через интерфейс: почта → код из логов. */
+export async function loginViaUi(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Почта").fill(email);
+  await page.getByRole("button", { name: "Получить код" }).click();
+  await expect(page.getByText("Введи код из письма")).toBeVisible();
+  const code = await loginCode(email);
+  await page.getByRole("textbox", { name: "Код из письма" }).fill(code);
+}
+
+/**
+ * Готовый игрок для API-проверок: вход по коду через API, согласие и тест отмечены в БД.
+ * Запросы идут из браузерного контекста — те же cookie и правила, что у настоящего клиента.
+ */
+export async function apiPlayer(
+  browser: Browser,
+  tag: string,
+  { consent = true, onboarding = true }: { consent?: boolean; onboarding?: boolean } = {},
+) {
+  const context = await browser.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
+  const request = context.request;
+  const email = uniqueEmail(tag);
+  const send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+  expect(send.ok()).toBeTruthy();
+  const signIn = await request.post("/api/auth/sign-in/email-otp", { data: { email, otp: await loginCode(email) } });
+  expect(signIn.ok()).toBeTruthy();
+  if (consent) {
+    sql(
+      `update profiles set "ageConfirmedAt" = now(), "consentAcceptedAt" = now(),
+         "consentVersion" = '${esc(auth.consentVersion)}'
+       where "userId" = (select id from users where email = '${esc(email)}')`,
+    );
+  }
+  if (onboarding) {
+    sql(`update profiles set "onboardingDoneAt" = now() where "userId" = (select id from users where email = '${esc(email)}')`);
+  }
+  return { context, request, email };
+}
+
+export type CapturedAction = { url: string; headers: Record<string, string>; body: string };
+
+/**
+ * Перехватывает запрос server action, который страница отправит после trigger(),
+ * и НЕ пропускает его на сервер. Нужен, чтобы потом проиграть действие «в обход интерфейса».
+ */
+export async function captureAction(page: Page, trigger: () => Promise<void>): Promise<CapturedAction> {
+  let captured: CapturedAction | null = null;
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.method() === "POST" && req.headers()["next-action"] && !captured) {
+      captured = { url: req.url(), headers: req.headers(), body: req.postData() ?? "" };
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  await trigger();
+  await expect.poll(() => captured !== null).toBe(true);
+  await page.unroute("**/*");
+  return captured!;
+}
+
+/** Повторяет перехваченный server action с другим телом (аргументами) от имени request. */
+export function callAction(request: APIRequestContext, action: CapturedAction, args: unknown[]) {
+  const pass = ["next-action", "next-router-state-tree", "content-type", "accept"];
+  const headers = Object.fromEntries(Object.entries(action.headers).filter(([k]) => pass.includes(k)));
+  return request.post(action.url, { headers: { ...headers, Origin: BASE }, data: JSON.stringify(args) });
+}
+
+export function userIdOf(email: string): string {
+  return sql(`select id from users where email = '${esc(email)}'`)[0];
+}
+
+export function cashOf(email: string): string {
+  return sql(`select p.cash from portfolios p join users u on u.id = p."userId" where u.email = '${esc(email)}'`)[0];
+}
+
+export function ledgerSumOf(email: string): string {
+  return sql(
+    `select coalesce(sum(l.amount), 0) from ledger_entries l join users u on u.id = l."userId"
+     where u.email = '${esc(email)}' and l.currency = 'RUBLIK'`,
+  )[0];
+}
+
+export function positionOf(email: string, secid: string): number {
+  const r = sql(
+    `select coalesce(sum(p.quantity), 0) from positions p
+       join portfolios pf on pf.id = p."portfolioId" join users u on u.id = pf."userId"
+       join instruments i on i.id = p."instrumentId"
+     where u.email = '${esc(email)}' and i.secid = '${esc(secid)}'`,
+  );
+  return Number(r[0] ?? 0);
+}
+
+export function quoteOf(secid: string): { last: string; lotSize: number } {
+  const [row] = sql(
+    `select q.last || '|' || i."lotSize" from quotes q join instruments i on i.id = q."instrumentId" where i.secid = '${esc(secid)}'`,
+  );
+  const [last, lot] = row.split("|");
+  return { last, lotSize: Number(lot) };
+}
+
+export function order(request: APIRequestContext, body: Record<string, unknown>) {
+  return request.post("/api/orders", { data: { clientOrderId: randomUUID(), ...body } });
+}
+
+export { randomUUID };

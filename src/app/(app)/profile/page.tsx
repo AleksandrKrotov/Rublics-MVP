@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { requireReadyPlayer } from "@/lib/player";
 import { SignOutButton } from "./sign-out-button";
 
 async function ProfileSummary() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const data = await db.user.findUniqueOrThrow({
     where: { id: user.id },
     select: { publicId: true, profile: { select: { nickname: true } } },

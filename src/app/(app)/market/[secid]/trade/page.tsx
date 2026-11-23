@@ -2,9 +2,10 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
-import { QuoteStatus } from "@/components/market/quote-status";
-import { getInstrumentView } from "@/lib/market/queries";
-import { requireUser } from "@/lib/session";
+import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
+import { getInstrumentView, getMarketView } from "@/lib/market/queries";
+import { requireReadyPlayer } from "@/lib/player";
+import { safeDecode } from "@/lib/safe-redirect";
 import { TradeForm } from "./trade-form";
 
 async function TradeScreen({
@@ -14,10 +15,13 @@ async function TradeScreen({
   params: Promise<{ secid: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const { secid } = await params;
   const { side } = await searchParams;
-  const view = await getInstrumentView(user.id, decodeURIComponent(secid));
+  const [view, market] = await Promise.all([
+    getInstrumentView(user.id, safeDecode(secid)),
+    getMarketView(),
+  ]);
   if (!view) notFound();
 
   return (
@@ -30,8 +34,10 @@ async function TradeScreen({
           <p className="text-sm text-muted-foreground">{view.secid}</p>
         </div>
       </div>
-      <QuoteStatus quote={view.quote} />
-      {view.quote && !view.quote.stale ? (
+      <QuoteStatus quote={view.quote} market={market} />
+      {!market.open ? (
+        <MarketClosedNotice market={market} />
+      ) : view.quote && !view.quote.stale ? (
         <TradeForm
           secid={view.secid}
           shortName={view.shortName}

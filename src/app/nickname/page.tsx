@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { generateNickname } from "@/lib/nickname/generate";
-import { requireUser } from "@/lib/session";
+import { requireReadyPlayer } from "@/lib/player";
 import { NicknameForm } from "./nickname-form";
 
 // Экран выбора ника. По сценарию открывается после Миссии №1 (первого урока);
 // до этого у игрока временный ник «Игрок_NNNN».
 async function NicknameContent() {
-  const user = await requireUser();
+  const user = await requireReadyPlayer();
   const profile = await db.profile.findUniqueOrThrow({
     where: { userId: user.id },
     select: { nickname: true, nicknameStatus: true },

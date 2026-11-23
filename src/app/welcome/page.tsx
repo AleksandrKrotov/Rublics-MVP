@@ -1,16 +1,11 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { consentNeeds } from "@/lib/player";
-import { requireUser } from "@/lib/session";
+import { consentNeeds, requirePlayer } from "@/lib/player";
 import { ConsentForm } from "./consent-form";
 
 async function WelcomeContent() {
-  const user = await requireUser();
-  const profile = await db.profile.findUniqueOrThrow({
-    where: { userId: user.id },
-    select: { ageConfirmedAt: true, consentVersion: true, consentAcceptedAt: true },
-  });
+  // requirePlayer досоздаёт профиль, если хук регистрации не отработал
+  const { profile } = await requirePlayer();
   const needs = consentNeeds(profile);
   if (!needs.any) redirect("/");
 

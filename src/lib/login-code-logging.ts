@@ -39,17 +39,20 @@ export function isLocalAddress(raw: string): boolean {
   });
 }
 
-export function checkLoginCodeLogging(env: Env = process.env): LoginCodeLoggingCheck {
-  if (env.LOG_LOGIN_CODES !== "true") return { enabled: false };
-
+/** Почему окружение не локальное (пусто — локальное). */
+function nonLocalProblems(env: Env): string[] {
   const domain = env.DOMAIN?.trim();
   const authUrl = env.BETTER_AUTH_URL?.trim();
   const problems: string[] = [];
-
   if (!domain) problems.push("DOMAIN не задан");
   else if (!isLocalAddress(domain)) problems.push(`DOMAIN=${domain} — не localhost`);
   if (authUrl && !isLocalAddress(authUrl)) problems.push(`BETTER_AUTH_URL=${authUrl} — не localhost`);
+  return problems;
+}
 
+export function checkLoginCodeLogging(env: Env = process.env): LoginCodeLoggingCheck {
+  if (env.LOG_LOGIN_CODES !== "true") return { enabled: false };
+  const problems = nonLocalProblems(env);
   if (problems.length === 0) return { enabled: true, ok: true };
   return {
     enabled: true,
@@ -58,6 +61,25 @@ export function checkLoginCodeLogging(env: Env = process.env): LoginCodeLoggingC
       "LOG_LOGIN_CODES=true разрешён только для локального запуска: коды входа попадут в логи.",
       `Причина: ${problems.join("; ")}.`,
       "На сервере уберите LOG_LOGIN_CODES и настройте SMTP_*; локально задайте DOMAIN=http://localhost.",
+    ].join("\n"),
+  };
+}
+
+/**
+ * E2E_TEST_HOOKS=true — тестовые переключатели для автотестов (например, «биржа открыта/закрыта»).
+ * Только локально: на сервере с этим флагом приложение не стартует.
+ */
+export function checkTestHooks(env: Env = process.env): LoginCodeLoggingCheck {
+  if (env.E2E_TEST_HOOKS !== "true") return { enabled: false };
+  const problems = nonLocalProblems(env);
+  if (problems.length === 0) return { enabled: true, ok: true };
+  return {
+    enabled: true,
+    ok: false,
+    error: [
+      "E2E_TEST_HOOKS=true разрешён только для локального запуска автотестов.",
+      `Причина: ${problems.join("; ")}.`,
+      "На сервере уберите E2E_TEST_HOOKS.",
     ].join("\n"),
   };
 }

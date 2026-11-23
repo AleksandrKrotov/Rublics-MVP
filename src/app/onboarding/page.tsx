@@ -1,17 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { consentNeeds } from "@/lib/player";
-import { requireUser } from "@/lib/session";
+import { requireConsentedPlayer } from "@/lib/player";
 import { OnboardingTest } from "./onboarding-test";
 
 async function OnboardingGate() {
-  const user = await requireUser();
-  const profile = await db.profile.findUniqueOrThrow({
-    where: { userId: user.id },
-    select: { ageConfirmedAt: true, consentVersion: true, onboardingDoneAt: true },
-  });
-  if (consentNeeds(profile).any) redirect("/welcome");
+  const { profile } = await requireConsentedPlayer();
   if (profile.onboardingDoneAt) redirect("/");
   return <OnboardingTest />;
 }

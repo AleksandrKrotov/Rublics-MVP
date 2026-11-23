@@ -14,7 +14,9 @@ RUN pnpm install --frozen-lockfile
 # ── Сборка ──
 FROM deps AS builder
 COPY . .
-RUN pnpm build
+# Better Auth инициализируется при сборке страниц; секрет нужен только чтобы не шуметь в логе.
+# Задан только для этой команды — в образ и в рантайм не попадает (там — настоящий из .env).
+RUN BETTER_AUTH_SECRET=build-only-placeholder-not-used-at-runtime BETTER_AUTH_URL=http://localhost pnpm build
 
 # ── Миграции и seed: одноразовый сервис `migrate` в compose ──
 FROM builder AS migrate

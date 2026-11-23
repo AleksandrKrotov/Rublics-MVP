@@ -655,6 +655,7 @@ model Order {
   triggerPrice  Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT
   status        OrderStatus @default(NEW)
   clientOrderId String? // ключ от клиента: повторное нажатие не создаёт вторую сделку
+  trainingNote  String? // учебная сделка вне торгов (например, MISSION_1_CLOSED_MARKET)
   rejectReason  String?
   expiresAt     DateTime?
   createdAt     DateTime    @default(now())
@@ -1091,4 +1092,23 @@ model Reward {
 
   @@index([userId, status])
   @@map("rewards")
+}
+
+// ═════════════════════════════ Служебное ═════════════════════════════
+
+// Небольшие служебные данные (например, календарь биржи из ISS, который обновляет worker).
+model AppState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("app_state")
+}
+
+// Пауза между отправками кода входа на одну почту: атомарная «бронь» (см. src/lib/otp-cooldown.ts).
+model OtpCooldown {
+  key        String   @id // "<тип>:<почта>"
+  lastSentAt DateTime
+
+  @@map("otp_cooldowns")
 }
