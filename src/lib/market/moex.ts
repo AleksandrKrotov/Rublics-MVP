@@ -4,6 +4,7 @@
 // а не попадает в базу. Лучше «нет данных», чем неверная цена.
 
 import { marketData } from "@/config/economy";
+import { issFetch } from "@/lib/market/iss-tls";
 import type { MarketCalendar } from "@/lib/market/schedule";
 import { parseMsk } from "@/lib/market/time";
 
@@ -15,7 +16,8 @@ const MAX_CANDLE_PAGES = 20;
 type IssTable = { columns: string[]; data: unknown[][] };
 
 async function issGet(url: string): Promise<Record<string, unknown>> {
-  const res = await fetch(url, {
+  // Только issFetch: доверие к сертификату Минцифры — лишь для iss.moex.com (iss-tls.ts)
+  const res = await issFetch(url, {
     headers: { "User-Agent": "rublics-mvp" },
     signal: AbortSignal.timeout(marketData.requestTimeoutSeconds * 1000),
   });

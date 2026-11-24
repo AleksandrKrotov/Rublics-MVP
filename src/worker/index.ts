@@ -9,7 +9,9 @@
 
 import { marketData, rating } from "@/config/economy";
 import { createPrismaClient } from "@/lib/db-client";
-import { syncCalendar, syncMarket } from "@/lib/market/sync";
+import { readCalendar } from "@/lib/market/calendar-store";
+import { dueTasks } from "@/lib/market/refresh";
+import { syncBars, syncCalendar, syncQuotes } from "@/lib/market/sync";
 import { addDays, mskDayKey, mskTimeOfDay } from "@/lib/market/time";
 import { createDailySnapshots } from "@/lib/portfolio/snapshot";
 
@@ -36,7 +38,34 @@ function singleFlight(name: string, run: () => Promise<void>) {
   };
 }
 
-const marketTick = singleFlight("котировки", () => syncMarket(db));
+const quotesTask = singleFlight("цены", () => syncQuotes(db));
+const barsTask = singleFlight("свечи", () => syncBars(db));
+const lastRun: { quotes: Date | null; bars: Date | null } = { quotes: null, bars: null };
+let lastOpen: boolean | null = null;
+
+/**
+ * Раз в минуту: что пора обновить. Во время торгов цены — каждую минуту, свечи — каждые 5;
+ * вне торгов — всё раз в 15 минут (marketData.refresh). «Торги идут» — marketState, как для сделок.
+ */
+const marketTick = singleFlight("расписание обновлений", async () => {
+  const now = new Date();
+  const due = dueTasks(now, await readCalendar(db), lastRun);
+  if (due.intervals.open !== lastOpen) {
+    lastOpen = due.intervals.open;
+    log(
+      `${lastOpen ? "торги идут" : "торгов нет"}: цены раз в ${due.intervals.quotesMinutes} мин, свечи раз в ${due.intervals.barsMinutes} мин`,
+    );
+  }
+  // Время запуска фиксируем сразу: при сбое ISS повтор — через интервал, а не каждую минуту
+  if (due.quotes) {
+    lastRun.quotes = now;
+    void quotesTask();
+  }
+  if (due.bars) {
+    lastRun.bars = now;
+    void barsTask();
+  }
+});
 const calendarTick = singleFlight("календарь", () => syncCalendar(db));
 
 /**
@@ -60,13 +89,15 @@ const snapshotTick = singleFlight("снимки", async () => {
 async function main() {
   log("старт");
   await calendarTick();
-  await marketTick();
+  // Первый запуск: цены и свечи сразу, затем по расписанию
+  lastRun.quotes = lastRun.bars = new Date();
+  await Promise.all([quotesTask(), barsTask()]);
   await snapshotTick();
 
   const timers = [
-    setInterval(marketTick, marketData.syncIntervalMinutes * 60_000),
+    setInterval(marketTick, 60_000),
     // Часто проверяем, качаем редко (см. syncCalendar): сбой при старте не оставит без календаря на 6 часов
-    setInterval(calendarTick, marketData.syncIntervalMinutes * 60_000),
+    setInterval(calendarTick, marketData.calendarCheckMinutes * 60_000),
     setInterval(snapshotTick, 60_000),
   ];
 

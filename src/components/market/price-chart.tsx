@@ -25,24 +25,37 @@ function pointLabel(tf: Timeframe, t: number) {
   return formatDateMsk(d, tf === "year");
 }
 
-/** График цены из нашей БД (свечи, которые собирает worker). */
-export function PriceChart({ secid }: { secid: string }) {
+/**
+ * График цены из нашей БД (свечи от worker, хвост — по текущей цене).
+ * refreshSeconds — во время торгов перезапрашиваем точки, чтобы хвост двигался вместе с ценой.
+ */
+export function PriceChart({ secid, refreshSeconds }: { secid: string; refreshSeconds?: number }) {
   const [tf, setTf] = useState<Timeframe>("day");
   // Результат загрузки привязан к периоду: пока он не совпал с выбранным — идёт загрузка
   const [state, setState] = useState<{ tf: Timeframe; points: Point[]; error: boolean } | null>(null);
+  const [tick, setTick] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/market/${encodeURIComponent(secid)}/bars?tf=${tf}`)
+    fetch(`/api/market/${encodeURIComponent(secid)}/bars?tf=${tf}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((data: { points: Point[] }) => !cancelled && setState({ tf, points: data.points, error: false }))
-      .catch(() => !cancelled && setState({ tf, points: [], error: true }));
+      .catch(() => !cancelled && setState((s) => (s?.tf === tf && tick > 0 ? s : { tf, points: [], error: true })));
     return () => {
       cancelled = true;
     };
-  }, [secid, tf]);
+  }, [secid, tf, tick]);
+
+  // Периодическое обновление: без мигания (точки заменяются, когда пришли новые), только видимой вкладке
+  useEffect(() => {
+    if (!refreshSeconds) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") setTick((t) => t + 1);
+    }, refreshSeconds * 1000);
+    return () => clearInterval(timer);
+  }, [refreshSeconds]);
 
   const loading = state?.tf !== tf;
   const error = !loading && Boolean(state?.error);

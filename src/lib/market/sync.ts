@@ -141,17 +141,7 @@ export async function syncCalendar(db: Db, now = new Date()) {
   log(`календарь: исключений ${Object.keys(calendar.exceptions).length}`);
 }
 
-/** Полный цикл синхронизации. Ошибки по одной части не мешают остальным. */
-export async function syncMarket(db: Db) {
-  const today = mskDayKey(new Date());
-  const { history } = marketData;
-  const steps: [string, () => Promise<void>][] = [
-    ["котировки", () => syncQuotes(db)],
-    ["свечи 10 мин", () => syncInterval(db, "M10", addDays(today, -history.m10Days))],
-    ["свечи 1 ч", () => syncInterval(db, "H1", addDays(today, -history.h1Days))],
-    ["свечи 1 д", () => syncInterval(db, "D1", addDays(today, -history.d1Days))],
-    ["очистка", () => cleanupBars(db)],
-  ];
+async function runSteps(steps: [string, () => Promise<void>][]) {
   for (const [name, run] of steps) {
     try {
       await run();
@@ -159,4 +149,22 @@ export async function syncMarket(db: Db) {
       log(`ошибка (${name}):`, errText(error));
     }
   }
+}
+
+/** Свечи всех интервалов и очистка старых. Ошибки по одной части не мешают остальным. */
+export async function syncBars(db: Db) {
+  const today = mskDayKey(new Date());
+  const { history } = marketData;
+  await runSteps([
+    ["свечи 10 мин", () => syncInterval(db, "M10", addDays(today, -history.m10Days))],
+    ["свечи 1 ч", () => syncInterval(db, "H1", addDays(today, -history.h1Days))],
+    ["свечи 1 д", () => syncInterval(db, "D1", addDays(today, -history.d1Days))],
+    ["очистка", () => cleanupBars(db)],
+  ]);
+}
+
+/** Полный цикл: цены и свечи (для ручного запуска и проверок). */
+export async function syncMarket(db: Db) {
+  await runSteps([["котировки", () => syncQuotes(db)]]);
+  await syncBars(db);
 }

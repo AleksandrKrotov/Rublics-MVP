@@ -35,8 +35,18 @@ export const market = {
 
 // ───────────────────────────── Данные биржи (MOEX ISS) ─────────────────────────────
 export const marketData = {
-  /** Как часто worker обновляет котировки и свечи, минут. */
-  syncIntervalMinutes: 5,
+  /**
+   * Как часто worker обновляет данные, минут. «Идут торги или нет» — по тому же расписанию,
+   * что и сделки (marketState). Цены — таблица Quote, свечи — PriceBar.
+   */
+  refresh: {
+    open: { quotesMinutes: 1, barsMinutes: 5 },
+    closed: { quotesMinutes: 15, barsMinutes: 15 },
+  },
+  /** Как часто worker проверяет, не пора ли обновить календарь (скачивается раз в calendarRefreshHours). */
+  calendarCheckMinutes: 5,
+  /** Экран бумаги во время торгов сам обновляет цену и график, секунд. */
+  clientRefreshSeconds: 60,
   /** Если котировки не обновлялись дольше — «данные задерживаются», сделки недоступны. */
   staleAfterMinutes: 30,
   /** Сколько дней истории подтягивать для графиков. */

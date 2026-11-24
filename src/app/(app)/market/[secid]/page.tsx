@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { BackLink } from "@/components/back-link";
 import { MoneyChange, PctChange } from "@/components/market/change";
 import { FavoriteButton } from "@/components/market/favorite-button";
@@ -8,6 +9,7 @@ import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { PriceChart } from "@/components/market/price-chart";
 import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
 import { buttonVariants } from "@/components/ui/button";
+import { marketData } from "@/config/economy";
 import { formatInt, formatMoney, formatPrice, plural } from "@/lib/format";
 import { getInstrumentView, getMarketView } from "@/lib/market/queries";
 import { requireReadyPlayer } from "@/lib/player";
@@ -57,7 +59,9 @@ async function InstrumentScreen({ params }: { params: Promise<{ secid: string }>
         <QuoteStatus quote={q} market={market} />
       </div>
 
-      <PriceChart secid={view.secid} />
+      {/* Во время торгов цена и хвост графика обновляются сами */}
+      {market.open && <AutoRefresh seconds={marketData.clientRefreshSeconds} />}
+      <PriceChart secid={view.secid} refreshSeconds={market.open ? marketData.clientRefreshSeconds : undefined} />
 
       {pos && (
         <div className="rounded-2xl border border-border bg-card p-4">

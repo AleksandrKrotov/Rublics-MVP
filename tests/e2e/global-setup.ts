@@ -16,8 +16,8 @@ export default async function globalSetup() {
     if (!env.includes(flag)) throw new Error(`В .env нужно ${flag} (и пересоздать app: docker compose up -d app)`);
   }
 
-  // Котировки должны быть свежими (worker обновляет раз в 5 минут), иначе сделки закрыты
-  const fresh = sql(`select count(*) from quotes where "syncedAt" > now() - interval '20 minutes'`)[0];
+  // Котировки должны быть свежими (worker: во время торгов раз в минуту, вне торгов раз в 15), иначе сделки закрыты
+  const fresh = sql(`select count(*) from quotes where "syncedAt" > now() - interval '25 minutes'`)[0];
   if (Number(fresh) === 0) {
     throw new Error("Котировки устарели: проверь worker (docker compose logs worker) и доступ к iss.moex.com");
   }
