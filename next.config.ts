@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // Внимание: это правило делает и *.module.css глобальным CSS (импорт классов — undefined).
+    // CSS-модули не используем: стили компонентов — Tailwind или классы в globals.css.
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

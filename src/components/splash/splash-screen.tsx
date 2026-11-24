@@ -1,5 +1,3 @@
-import styles from "./splash.module.css";
-
 const CAPTIONS = [
   "Покупай акции",
   "Собирай собственный портфель",
@@ -12,7 +10,9 @@ const CAPTIONS = [
  * Экран загрузки: растущий график со стрелкой и надписи по очереди.
  * Показывается, пока сервер проверяет игрока; искусственно не задерживается —
  * если загрузка быстрая, пользователь увидит только первую надпись.
- * Анимация чисто на CSS, без JS: не тормозит запуск.
+ * Анимация чисто на CSS, без JS: не тормозит запуск. Стили — `.splash-*` в globals.css
+ * (не CSS-модуль: правило Turbopack для Tailwind в next.config делает *.module.css глобальным).
+ * В любой момент видна ровно одна надпись; при «уменьшить движение» — только первая, без анимации.
  */
 export function SplashScreen() {
   return (
@@ -33,12 +33,12 @@ export function SplashScreen() {
           strokeLinecap="round"
         />
         <path
-          className={styles.area}
+          className="splash-area"
           d="M14 118 L52 96 L84 104 L118 70 L148 80 L182 44 L214 28 L214 124 L14 124 Z"
           fill="currentColor"
         />
         <path
-          className={styles.line}
+          className="splash-line"
           pathLength={1}
           d="M14 118 L52 96 L84 104 L118 70 L148 80 L182 44 L214 28"
           stroke="currentColor"
@@ -48,7 +48,7 @@ export function SplashScreen() {
           fill="none"
         />
         <path
-          className={styles.arrow}
+          className="splash-arrow"
           d="M200 22 L218 26 L212 43"
           stroke="currentColor"
           strokeWidth="5"
@@ -62,7 +62,7 @@ export function SplashScreen() {
         {CAPTIONS.map((text, i) => (
           <p
             key={text}
-            className={`${styles.caption} absolute inset-x-0 text-lg font-medium`}
+            className="splash-caption absolute inset-x-0 text-lg font-medium"
             style={{ animationDelay: `${i * 1.6}s` }}
           >
             {text}

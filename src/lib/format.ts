@@ -106,6 +106,12 @@ export function signOf(n: number) {
   return n > 0 ? "+" : n < 0 ? MINUS : "";
 }
 
+/** Значение после округления до decimals знаков (для знака «+/−»: −0,04 → 0). */
+function rounded(n: number, decimals: number) {
+  const f = 10 ** decimals;
+  return Math.round(n * f) / f;
+}
+
 function grouped(n: number, decimals: number) {
   return new Intl.NumberFormat("ru-RU", {
     minimumFractionDigits: decimals,
@@ -121,13 +127,16 @@ export function formatRub(
   const n = toNum(v);
   // «auto»: копейки — только если они есть (3 124 ₽, но 3 125,56 ₽)
   if (decimals === "auto") decimals = Math.round(Math.abs(n) * 100) % 100 === 0 ? 0 : 2;
-  const sign = signed ? signOf(n) : n < 0 ? MINUS : "";
+  // Знак — по тому, что видно на экране: −0,3 ₽ при целых рублях — это «0 ₽», а не «−0 ₽»
+  const shown = rounded(n, decimals);
+  const sign = signed ? signOf(shown) : shown < 0 ? MINUS : "";
   return `${sign}${grouped(n, decimals)} ${RUBLIK_SIGN}`;
 }
 
 /** Процент с одним знаком: «+1,2%», «−0,8%»; signed = false — «11,8%». */
 export function formatPct1(v: number, { signed = true, decimals = 1 } = {}) {
-  const sign = signed ? signOf(v) : v < 0 ? MINUS : "";
+  const shown = rounded(v, decimals);
+  const sign = signed ? signOf(shown) : shown < 0 ? MINUS : "";
   return `${sign}${grouped(v, decimals)}%`;
 }
 

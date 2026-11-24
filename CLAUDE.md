@@ -74,7 +74,7 @@
 - `src/proxy.ts` — оптимистичная проверка cookie: без сессии → `/login?next=…`. Перенаправляет только GET, чтобы не ломать server actions. `?next=` после входа проверяется `safeNextPath` (`src/lib/safe-redirect.ts`): только внутренние пути, `\`, `//`, управляющие символы и чужие адреса — на Главную.
 
 ### Запуск и онбординг
-- `src/app/(app)/layout.tsx`: `PlayerGate` в `Suspense`, fallback — экран загрузки (`src/components/splash`). Заставка видна ровно столько, сколько идёт проверка, без искусственной задержки. Порядок: нет входа → `/login`, нет согласия → `/welcome`, тест не пройден (первый запуск) → `/onboarding`, иначе разделы. Логика — `pendingEntryStep` в `src/lib/player.ts`.
+- `src/app/(app)/layout.tsx`: `PlayerGate` в `Suspense`, fallback — экран загрузки (`src/components/splash`). Заставка видна ровно столько, сколько идёт проверка, без искусственной задержки. Надписи сменяются по очереди, в любой момент видна ровно одна; при «уменьшить движение» — только первая (стили `.splash-*` в `globals.css`). Порядок: нет входа → `/login`, нет согласия → `/welcome`, тест не пройден (первый запуск) → `/onboarding`, иначе разделы. Логика — `pendingEntryStep` в `src/lib/player.ts`.
 - Тест `/onboarding`: 7 вопросов из `src/content/onboarding-test.ts` (обязательные — 2, 3, 6, 7). Расчёт — `src/lib/onboarding/scoring.ts`, веса и пороги — `onboarding.levelScoring` / `routeVoting` в `economy.ts`. Уровень: прежде всего опыт (вопросы 2 и 6), затем уверенность (3); один ответ уровень не поднимает. Маршрут: голоса 1, 4, 5, 7 (у 7-го вес больше, он же решает ничью). На экране результата игрок может сменить уровень и маршрут; в `onboardingAnswers` сохраняются ответы, расчёт и выбор.
 - Ник: генератор `src/lib/nickname/generate.ts` (словари — `src/content/nicknames/words.ts`), автофильтр `src/lib/nickname/validate.ts` (словари — `src/content/nickname-filter/dictionaries.ts`, пока заглушки). Экран `/nickname` — открыть после Миссии №1; до этого «Игрок_NNNN». Первый выбор — без ограничений, дальше смена раз в 30 дней.
 - Запуск: см. README. Локально весь стек — `docker compose up -d --build` на http://localhost (`.env`: `DOMAIN=http://localhost`, `BETTER_AUTH_URL=http://localhost`, `LOG_LOGIN_CODES=true`). Для `pnpm dev` — база из `compose.dev.yml`, а `BETTER_AUTH_URL=http://localhost:3000` в `.env.local`.
@@ -93,7 +93,8 @@
 
 ### Тесты
 - `pnpm test` — всё: юнит (Vitest, `tests/unit`), интеграционные с сетью (Vitest, `tests/integration` — нужен доступ к iss.moex.com) и сценарные (Playwright, `tests/e2e`). По отдельности: `pnpm test:unit`, `pnpm test:integration`, `pnpm test:e2e`.
-- Сценарные тесты идут на запущенном Docker-стеке (http://localhost) и требуют в `.env` `LOG_LOGIN_CODES=true` (код входа берётся из логов app) и `E2E_TEST_HOOKS=true` — тестовый переключатель «биржа открыта/закрыта» (`AppState` `e2e_market_override`). Оба флага разрешены только на localhost: иначе сервер не стартует (`src/instrumentation.ts`).
+- Playwright — два проекта: `mobile` (Chromium, Pixel 7) — все сценарии; `iphone` (WebKit, iPhone 17 Pro Max) — ключевые (`testMatch` в `playwright.config.ts`): у подростков в основном iPhone. Новый экран игрока — добавлять и в `iphone`. `apiPlayer` создаёт контекст с устройством проекта.
+- Сценарные тесты идут на запущенном Docker-стеке (http://localhost) и требуют в `.env` `LOG_LOGIN_CODES=true` (код входа берётся из логов app) и `E2E_TEST_HOOKS=true` — тестовый переключатель «биржа открыта/закрыта» (`AppState` `e2e_market_override`). Оба флага разрешены только на localhost: иначе сервер не стартует (`src/instrumentation.ts`). С `E2E_TEST_HOOKS` есть тестовая страница `/e2e/splash` (экран загрузки без ожидания сервера), без флага — 404.
 - Новую логику с числами (награды, расчёты, расписание) — покрывать юнит-тестом; новые экраны и API игрока — сценарием и проверкой безопасности (401 / 403 / 422 / параллельные запросы).
 
 ### Экраны Портфеля (по макетам design/*)
@@ -115,6 +116,10 @@
 - Приостановка торгов отдельной бумагой не учитывается (статус ISS запаздывает на 15 минут).
 - Снимки догоняются не дальше 14 дней назад; для пропущенных дней цена — закрытие дневной свечи.
 - Логотипов нет (буква в цветном кружке, палитра макетов); «От представителей компании» и «Новости» — заглушки; показатели компаний и дивиденды — черновик из агрегаторов (investfuture.ru, investmint.ru), все `verified: false`, пока контент не сверит с отчётами эмитентов (до этого на экране «—»); словари ников — заглушки; достижения за сделки пока не начисляются; Миссии №1 ещё нет; отправка писем через настоящий SMTP не проверялась.
+
+## Стили
+- **CSS-модули не используем**: правило Turbopack для Tailwind в `next.config.ts` (`*.css` → `as: *.css`) превращает `*.module.css` в глобальный CSS, и `styles.x` приходит `undefined` (так сломалась анимация экрана загрузки: все надписи видны сразу). Стили — Tailwind или классы с префиксом в `globals.css` (например `.splash-*`).
+- Анимации учитывают `prefers-reduced-motion: reduce`.
 
 ## Структура
 

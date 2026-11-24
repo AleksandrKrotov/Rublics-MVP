@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { expect, type APIRequestContext, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { auth } from "../../src/config/economy";
 
 const ROOT = path.resolve(__dirname, "../..");
@@ -68,7 +68,9 @@ export async function apiPlayer(
   tag: string,
   { consent = true, onboarding = true }: { consent?: boolean; onboarding?: boolean } = {},
 ) {
-  const context = await browser.newContext({ baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
+  // Устройство проекта (Pixel 7 / iPhone 17 Pro Max): экраны проверяются на ширине телефона
+  const device = test.info().project.use;
+  const context = await browser.newContext({ ...device, baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const request = context.request;
   const email = uniqueEmail(tag);
   const send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });

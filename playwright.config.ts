@@ -21,5 +21,15 @@ export default defineConfig({
     timezoneId: "Europe/Moscow",
     trace: "retain-on-failure",
   },
-  projects: [{ name: "mobile", use: { ...devices["Pixel 7"] } }],
+  projects: [
+    // Chromium (Android) — все сценарии
+    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    // WebKit (Safari на iPhone) — ключевые сценарии: у подростков в основном iPhone.
+    // API-проверки (security, review-fixes, resilience) от браузера не зависят — только в Chromium.
+    {
+      name: "iphone",
+      use: { ...devices["iPhone 17 Pro Max"] },
+      testMatch: ["player-journey.spec.ts", "market-closed.spec.ts", "portfolio-design.spec.ts", "chart.spec.ts", "splash.spec.ts"],
+    },
+  ],
 });

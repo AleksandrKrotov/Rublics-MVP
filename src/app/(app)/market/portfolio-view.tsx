@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { IconAnalytics, IconCatalog, IconOperations, IconStar } from "@/components/icons";
 import { EmptyCard, ListCard, SectionTitle, SecurityRow, toneClass } from "@/components/market/ui";
-import { formatInt, formatPct1, formatRub, signOf } from "@/lib/format";
+import { formatInt, formatPct1, formatRub } from "@/lib/format";
 import type { PortfolioView as View } from "@/lib/market/queries";
 import { cn } from "@/lib/utils";
 
@@ -97,7 +97,7 @@ export function PortfolioView({ view }: { view: View }) {
                   name={p.name}
                   sub={`${p.secid} · ${formatInt(p.quantity)} шт${p.hasQuote ? "" : " · нет данных"}`}
                   right={formatRub(p.price)}
-                  rightSub={`${c.pct != null ? `${formatPct1(c.pct)} · ` : ""}${signOf(abs)}${formatRub(Math.abs(abs), { decimals: 0 })}`}
+                  rightSub={`${c.pct != null ? `${formatPct1(c.pct)} · ` : ""}${formatRub(abs, { decimals: 0, signed: true })}`}
                   rightSubClass={toneClass(abs)}
                   divider={i > 0}
                 />

@@ -14,6 +14,15 @@ describe("числа как в макетах", () => {
     expect(formatRub(0, { signed: true })).toBe(nb("0,00 ₽"));
   });
 
+  it("ноль после округления — без знака: не «−0,0%» и не «−0 ₽»", () => {
+    expect(formatPct1(-0.04)).toBe("0,0%");
+    expect(formatPct1(0.04)).toBe("0,0%");
+    expect(formatPct1(-0.004, { decimals: 2 })).toBe("0,00%");
+    expect(formatRub(-0.3, { decimals: 0, signed: true })).toBe(nb("0 ₽"));
+    expect(formatRub(-0.004, { signed: true })).toBe(nb("0,00 ₽"));
+    expect(formatRub(-0.6, { decimals: 0, signed: true })).toBe(nb("−1 ₽"));
+  });
+
   it("проценты с одним знаком", () => {
     expect(formatPct1(1.2)).toBe("+1,2%");
     expect(formatPct1(-0.84)).toBe("−0,8%");

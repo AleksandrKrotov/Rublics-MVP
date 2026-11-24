@@ -165,3 +165,59 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/*
+ * Экран загрузки (src/components/splash). Здесь, а не в CSS-модуле: правило Turbopack для Tailwind
+ * в next.config.ts превращает *.module.css в глобальный CSS, и классы модуля приходят undefined.
+ *
+ * Надписи: 5 × 1,6 с = цикл 8 с. Каждая видна только в своём окне 0–20% цикла; до своей
+ * задержки (animation-delay) — opacity 0 (базовое значение), вне окна — тоже 0. Окна идут встык
+ * и не пересекаются: в любой момент видна ровно одна надпись.
+ */
+.splash-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: splash-draw 2.4s ease-out infinite;
+}
+.splash-area {
+  opacity: 0;
+  animation: splash-area 2.4s ease-out infinite;
+}
+.splash-arrow {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: splash-arrow 2.4s ease-out infinite;
+}
+.splash-caption {
+  opacity: 0;
+  animation: splash-caption 8s linear infinite;
+}
+
+@keyframes splash-draw {
+  0% { stroke-dashoffset: 1; }
+  70%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes splash-area {
+  0%, 40% { opacity: 0; }
+  75%, 100% { opacity: 0.12; }
+}
+@keyframes splash-arrow {
+  0%, 60% { opacity: 0; transform: translate(-6px, 6px); }
+  75%, 100% { opacity: 1; transform: translate(0, 0); }
+}
+/* Надпись видна всё своё окно (0–20%) и въезжает снизу; смена — без наплыва, чтобы не было ни двух надписей сразу, ни пустоты */
+@keyframes splash-caption {
+  0% { opacity: 1; transform: translateY(6px); }
+  4%, 19.99% { opacity: 1; transform: translateY(0); }
+  20%, 100% { opacity: 0; transform: translateY(0); }
+}
+
+/* «Уменьшить движение»: график сразу нарисован, видна только первая надпись, остальные скрыты */
+@media (prefers-reduced-motion: reduce) {
+  .splash-line { animation: none; stroke-dashoffset: 0; }
+  .splash-area { animation: none; opacity: 0.12; }
+  .splash-arrow { animation: none; opacity: 1; }
+  .splash-caption { animation: none; opacity: 0; visibility: hidden; }
+  .splash-caption:first-child { opacity: 1; visibility: visible; }
+}

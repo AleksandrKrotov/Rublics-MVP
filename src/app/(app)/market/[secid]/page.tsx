@@ -9,7 +9,7 @@ import { loadSecurity } from "@/components/security/load";
 import { SecurityShell } from "@/components/security/shell";
 import { COMPANY_STORIES_STUB } from "@/content/company-stories";
 import { marketData } from "@/config/economy";
-import { formatInt, formatPct1, formatRub, plural, signOf } from "@/lib/format";
+import { formatInt, formatPct1, formatRub, plural } from "@/lib/format";
 import { asOfText, indicatorValues } from "@/lib/market/indicator-values";
 import { getSecurityStats } from "@/lib/market/queries";
 import { cn } from "@/lib/utils";
@@ -70,8 +70,7 @@ async function Overview({ params }: { params: Promise<{ secid: string }> }) {
           <span className="text-[13px] text-t2">Средняя цена покупки {formatRub(pos.avgPrice)}</span>
           {last != null && (
             <span className={cn("text-[13px] font-medium", toneClass(last - Number(pos.avgPrice)))}>
-              {signOf(last - Number(pos.avgPrice))}
-              {formatRub(Math.abs((last - Number(pos.avgPrice)) * pos.quantity))} ·{" "}
+              {formatRub((last - Number(pos.avgPrice)) * pos.quantity, { signed: true })} ·{" "}
               {formatPct1((last / Number(pos.avgPrice) - 1) * 100)} за всё время
             </span>
           )}
