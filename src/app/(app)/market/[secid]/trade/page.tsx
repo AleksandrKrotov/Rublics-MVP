@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { BackLink } from "@/components/back-link";
+import { BackButton } from "@/components/market/ui";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
 import { getInstrumentView, getMarketView } from "@/lib/market/queries";
@@ -25,13 +25,13 @@ async function TradeScreen({
   if (!view) notFound();
 
   return (
-    <div className="space-y-5">
-      <BackLink href={`/market/${view.secid}`} label={view.shortName} />
+    <div className="-mt-2 flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <InstrumentAvatar secid={view.secid} name={view.shortName} />
-        <div>
-          <h1 className="font-heading text-xl font-semibold tracking-tight">Сделка · {view.shortName}</h1>
-          <p className="text-sm text-muted-foreground">{view.secid}</p>
+        <BackButton href={`/market/${view.secid}`} />
+        <InstrumentAvatar secid={view.secid} name={view.name} />
+        <div className="min-w-0 flex-1">
+          <h1 className="m-0 truncate text-[17px] font-bold">Сделка · {view.name}</h1>
+          <p className="m-0 text-[13px] text-t2">{view.secid} · акции</p>
         </div>
       </div>
       <QuoteStatus quote={view.quote} market={market} />
@@ -48,7 +48,7 @@ async function TradeScreen({
           positionQty={view.position?.quantity ?? 0}
         />
       ) : (
-        <p className="rounded-2xl bg-muted/50 px-4 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-[20px] bg-white px-4 py-6 text-center text-sm text-t2">
           Сделки по этой бумаге сейчас недоступны: нет свежих данных с биржи.
         </p>
       )}
@@ -58,7 +58,7 @@ async function TradeScreen({
 
 export default function TradePage({ params, searchParams }: PageProps<"/market/[secid]/trade">) {
   return (
-    <Suspense fallback={<div className="h-[28rem] animate-pulse rounded-2xl bg-muted" />}>
+    <Suspense fallback={<div className="h-[28rem] animate-pulse rounded-[20px] bg-white" />}>
       <TradeScreen params={params} searchParams={searchParams} />
     </Suspense>
   );

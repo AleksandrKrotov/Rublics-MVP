@@ -1,80 +1,86 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { BackLink } from "@/components/back-link";
+import { IconPlus } from "@/components/icons";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
-import { formatDateMsk, formatInt, formatMoney, formatPrice, formatTimeMsk } from "@/lib/format";
-import { getOperations } from "@/lib/market/queries";
+import { OperationsSwitch } from "@/components/market/operations-switch";
+import { EmptyCard, ListCard, ScreenHeader } from "@/components/market/ui";
+import { formatInt, formatRub } from "@/lib/format";
+import { dayTitle, groupByDay } from "@/lib/market/operations";
+import { getOperationsFeed, type OperationsFeedItem } from "@/lib/market/queries";
 import { mskDayKey } from "@/lib/market/time";
 import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
 
-async function Operations() {
-  const user = await requireReadyPlayer();
-  const ops = await getOperations(user.id);
+const rowClass = "flex min-h-16 items-center gap-3 px-4 py-3";
 
-  if (ops.length === 0) {
+function FeedRow({ item, divider }: { item: OperationsFeedItem; divider: boolean }) {
+  const border = divider && "border-t border-line";
+  if (item.kind === "deposit") {
     return (
-      <p className="rounded-2xl bg-muted/50 px-4 py-8 text-center text-sm text-muted-foreground">
-        Сделок пока не было. Они появятся здесь после первой покупки.
-      </p>
+      <div className={cn(rowClass, border)}>
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-soft text-violet">
+          <IconPlus size={20} />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[15px] font-semibold">Пополнение счёта</span>
+          <span className="text-[13px] text-t2">{item.label}</span>
+        </div>
+        <span className="text-[15px] font-semibold whitespace-nowrap text-pos">
+          {formatRub(item.amount, { decimals: "auto", signed: true })}
+        </span>
+      </div>
     );
   }
-
-  // Группировка по дням (МСК)
-  const groups = new Map<string, typeof ops>();
-  for (const op of ops) {
-    const key = mskDayKey(op.executedAt);
-    groups.set(key, [...(groups.get(key) ?? []), op]);
-  }
-
+  const buy = item.side === "BUY";
+  // Сумма с комиссией: покупка — списание, продажа — зачисление
+  const total = buy ? -(Number(item.amount) + Number(item.commission)) : Number(item.amount) - Number(item.commission);
   return (
-    <div className="space-y-5">
-      {[...groups.values()].map((list) => (
-        <section key={mskDayKey(list[0].executedAt)} className="space-y-2">
-          <h2 className="text-sm font-medium text-muted-foreground">{formatDateMsk(list[0].executedAt)}</h2>
-          <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-            {list.map((op) => {
-              const buy = op.side === "BUY";
-              const total = buy ? -(Number(op.amount) + Number(op.commission)) : Number(op.amount) - Number(op.commission);
-              return (
-                <li key={op.id}>
-                  <Link
-                    href={`/market/${op.secid}`}
-                    className="flex items-center gap-3 px-4 py-3 outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
-                  >
-                    <InstrumentAvatar secid={op.secid} name={op.shortName} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">
-                        {buy ? "Покупка" : "Продажа"} · {op.shortName}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {formatInt(op.quantity)} шт. × {formatPrice(op.price)} · {formatTimeMsk(op.executedAt)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className={cn("font-medium", buy ? "text-foreground" : "text-gain")}>
-                        {formatMoney(total, { signed: true })}
-                      </p>
-                      <p className="text-xs text-muted-foreground">комиссия {formatMoney(op.commission)}</p>
-                    </div>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <Link href={`/market/${item.secid}`} className={cn(rowClass, border, "outline-none focus-visible:bg-page")}>
+      <InstrumentAvatar secid={item.secid} name={item.name} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-semibold">
+          {buy ? "Покупка" : "Продажа"} · {item.name}
+        </span>
+        <span className="text-[13px] text-t2">
+          {formatInt(item.quantity)} шт по {formatRub(item.price, { decimals: "auto" })}
+        </span>
+      </div>
+      <span className={cn("text-[15px] font-semibold whitespace-nowrap", !buy && "text-pos")}>
+        {formatRub(total, { decimals: "auto", signed: true })}
+      </span>
+    </Link>
   );
 }
 
+async function Feed() {
+  const user = await requireReadyPlayer();
+  const items = await getOperationsFeed(user.id);
+  if (items.length === 0) return <EmptyCard title="Пока пусто" text="Сделки и пополнения появятся здесь" />;
+  const today = mskDayKey(new Date());
+  return (
+    <>
+      {groupByDay(items).map((g) => (
+        <section key={g.day} className="flex flex-col gap-4">
+          <h2 className="m-0 mx-1 text-sm font-semibold">{dayTitle(g.day, today)}</h2>
+          <ListCard>
+            {g.items.map((item, i) => (
+              <FeedRow key={`${item.kind}-${item.id}`} item={item} divider={i > 0} />
+            ))}
+          </ListCard>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** «4 · Операции — События»: сделки и игровые пополнения по дням. */
 export default function OperationsPage() {
   return (
-    <section className="space-y-5">
-      <BackLink href="/market/portfolio" label="Портфель" />
-      <h1 className="font-heading text-2xl font-semibold tracking-tight">Операции</h1>
-      <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-muted" />}>
-        <Operations />
+    <section className="-mt-2 flex flex-col gap-4">
+      <ScreenHeader back="/market" title="Операции" />
+      <OperationsSwitch active="events" />
+      <Suspense fallback={<div className="h-64 animate-pulse rounded-[20px] bg-white" />}>
+        <Feed />
       </Suspense>
     </section>
   );

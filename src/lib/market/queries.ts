@@ -4,7 +4,9 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { getMarketState } from "@/lib/market/calendar-store";
 import { addDays, dayKeyToDbDate, mskDayKey, mskDayStart } from "@/lib/market/time";
-import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
+import { getCompanyCard } from "@/content/companies";
+import { closeBefore, paidInWindow, payoutYield, yearRange } from "@/lib/market/indicators";
+import { EXTERNAL_RUBLIK_SOURCES, rublikSourceLabel } from "@/lib/portfolio/flows";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -37,8 +39,21 @@ function quoteDto(q: {
   tradingStatus: string | null;
   priceAt: Date | null;
   syncedAt: Date;
+  bid?: Prisma.Decimal | null;
+  offer?: Prisma.Decimal | null;
+  bidDepthLots?: bigint | null;
+  offerDepthLots?: bigint | null;
+  valueToday?: Prisma.Decimal | null;
+  capitalization?: Prisma.Decimal | null;
 }) {
+  const n = (v: Prisma.Decimal | bigint | null | undefined) => (v == null ? null : Number(v));
   return {
+    bid: n(q.bid),
+    offer: n(q.offer),
+    bidDepthLots: n(q.bidDepthLots),
+    offerDepthLots: n(q.offerDepthLots),
+    valueToday: n(q.valueToday),
+    capitalization: n(q.capitalization),
     last: q.last.toString(),
     prevClose: q.prevClose?.toString() ?? null,
     changePct: q.changePct ? Number(q.changePct) : null,
@@ -94,6 +109,7 @@ export async function getInstrumentView(userId: string, secid: string) {
     sector: instrument.sector,
     description: instrument.description,
     lotSize: instrument.lotSize,
+    beta: instrument.beta == null ? null : Number(instrument.beta),
     favorite: Boolean(favorite),
     quote: instrument.quote ? quoteDto(instrument.quote) : null,
     cash: portfolio?.cash.toString() ?? "0",
@@ -193,18 +209,90 @@ export async function getPortfolioView(userId: string) {
 }
 export type PortfolioView = NonNullable<Awaited<ReturnType<typeof getPortfolioView>>>;
 
+/**
+ * Показатели экрана бумаги: диапазон за год (дневные свечи), дивиденды из контента
+ * с доходностью к цене закрытия перед отсечкой, выплата за 12 месяцев.
+ */
+export async function getSecurityStats(secid: string, lastPrice: number | null) {
+  const instrument = await db.instrument.findUnique({ where: { secid }, select: { id: true } });
+  if (!instrument) return null;
+  const card = getCompanyCard(secid);
+  const now = new Date();
+  const today = mskDayKey(now);
+  const yearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60_000);
+  const oldestRecord = card?.dividends.reduce((m, d) => (d.recordDate < m ? d.recordDate : m), today) ?? today;
+  const bars = await db.priceBar.findMany({
+    where: { instrumentId: instrument.id, interval: "D1", ts: { gte: mskDayStart(addDays(oldestRecord < mskDayKey(yearAgo) ? oldestRecord : mskDayKey(yearAgo), -15)) } },
+    orderBy: { ts: "asc" },
+    select: { ts: true, low: true, high: true, close: true },
+  });
+  const range = yearRange(bars.filter((b) => b.ts >= yearAgo).map((b) => ({ low: Number(b.low), high: Number(b.high) })));
+  const closes = bars.map((b) => ({ day: mskDayKey(b.ts), close: Number(b.close) }));
+
+  const dividends = [...(card?.dividends ?? [])]
+    .sort((a, b) => (a.recordDate < b.recordDate ? 1 : -1))
+    .map((d) => {
+      const upcoming = d.recordDate > today;
+      // Будущая выплата — доходность к текущей цене, прошедшая — к цене перед отсечкой
+      const base = upcoming ? lastPrice : closeBefore(closes, d.recordDate);
+      return { ...d, upcoming, yieldPct: payoutYield(d.amount, base) };
+    });
+  const paid12m = paidInWindow(
+    (card?.dividends ?? []).map((d) => ({ recordDate: d.recordDate, amount: d.amount })),
+    today,
+    marketData.dividendWindowDays,
+  );
+  return {
+    card,
+    range,
+    dividends,
+    paid12m,
+    dividendYield: card && card.dividends.length > 0 ? payoutYield(paid12m, lastPrice) : null,
+  };
+}
+export type SecurityStats = NonNullable<Awaited<ReturnType<typeof getSecurityStats>>>;
+
+/** Лента «Операций»: сделки и игровые пополнения рубликов, новые сверху. */
+export async function getOperationsFeed(userId: string, take = 200) {
+  const [trades, deposits] = await Promise.all([
+    getOperations(userId, take),
+    db.ledgerEntry.findMany({
+      where: { userId, currency: "RUBLIK", source: { in: EXTERNAL_RUBLIK_SOURCES } },
+      orderBy: { createdAt: "desc" },
+      take,
+      select: { id: true, amount: true, source: true, createdAt: true },
+    }),
+  ]);
+  type Item =
+    | ({ kind: "trade"; at: Date } & Awaited<ReturnType<typeof getOperations>>[number])
+    | { kind: "deposit"; at: Date; id: string; amount: string; label: string };
+  const items: Item[] = [
+    ...trades.map((t) => ({ kind: "trade" as const, at: t.executedAt, ...t })),
+    ...deposits.map((d) => ({
+      kind: "deposit" as const,
+      at: d.createdAt,
+      id: d.id,
+      amount: d.amount.toString(),
+      label: rublikSourceLabel(d.source),
+    })),
+  ];
+  return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, take);
+}
+export type OperationsFeedItem = Awaited<ReturnType<typeof getOperationsFeed>>[number];
+
 /** История сделок. */
-export async function getOperations(userId: string, take = 200) {
+export async function getOperations(userId: string, take = 200, secid?: string) {
   const trades = await db.trade.findMany({
-    where: { portfolio: { userId } },
+    where: { portfolio: { userId }, ...(secid && { instrument: { secid } }) },
     orderBy: { executedAt: "desc" },
     take,
-    include: { instrument: { select: { secid: true, shortName: true } } },
+    include: { instrument: { select: { secid: true, shortName: true, name: true } } },
   });
   return trades.map((t) => ({
     id: t.id,
     secid: t.instrument.secid,
     shortName: t.instrument.shortName,
+    name: t.instrument.name,
     side: t.side,
     quantity: t.quantity,
     price: t.price.toString(),

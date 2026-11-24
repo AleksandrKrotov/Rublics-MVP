@@ -12,3 +12,16 @@ export const EXTERNAL_RUBLIK_SOURCES: LedgerSource[] = [
   "MISTAKES_REVIEW",
   "ADJUSTMENT",
 ];
+
+/** Как пополнение называется в «Операциях»: только игровые источники, без «банковских переводов». */
+export const RUBLIK_SOURCE_LABELS: Partial<Record<LedgerSource, string>> = {
+  START_CAPITAL: "Стартовый капитал",
+  EXAM: "Награда за экзамен",
+  LEVEL_REWARD: "Награда за уровень",
+  MISTAKES_REVIEW: "Разбор ошибок",
+  ADJUSTMENT: "Корректировка",
+};
+
+export function rublikSourceLabel(source: LedgerSource) {
+  return RUBLIK_SOURCE_LABELS[source] ?? "Игровая награда";
+}

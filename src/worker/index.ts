@@ -1,4 +1,4 @@
-// Фоновый worker (сервис `worker` в compose.yml): котировки и календарь MOEX ISS, ночной снимок портфелей.
+// Фоновый worker (сервис `worker` в compose.yml): котировки и календарь MOEX ISS, бета к индексу, ночной снимок портфелей.
 // Один экземпляр на всё приложение. Запуск локально: pnpm worker
 //
 // Надёжность:
@@ -11,7 +11,7 @@ import { marketData, rating } from "@/config/economy";
 import { createPrismaClient } from "@/lib/db-client";
 import { readCalendar } from "@/lib/market/calendar-store";
 import { dueTasks } from "@/lib/market/refresh";
-import { syncBars, syncCalendar, syncQuotes } from "@/lib/market/sync";
+import { syncBars, syncBeta, syncCalendar, syncQuotes } from "@/lib/market/sync";
 import { addDays, mskDayKey, mskTimeOfDay } from "@/lib/market/time";
 import { createDailySnapshots } from "@/lib/portfolio/snapshot";
 
@@ -67,6 +67,8 @@ const marketTick = singleFlight("расписание обновлений", asy
   }
 });
 const calendarTick = singleFlight("календарь", () => syncCalendar(db));
+// Бета к индексу: проверяем раз в час, пересчёт — раз в сутки (marketData.beta.recalcHours)
+const betaTick = singleFlight("бета", () => syncBeta(db));
 
 /**
  * Снимки портфелей: после 00:30 МСК — за вчера. Если worker не работал,
@@ -93,12 +95,14 @@ async function main() {
   lastRun.quotes = lastRun.bars = new Date();
   await Promise.all([quotesTask(), barsTask()]);
   await snapshotTick();
+  await betaTick(); // после свечей: бета считается по дневным свечам из БД
 
   const timers = [
     setInterval(marketTick, 60_000),
     // Часто проверяем, качаем редко (см. syncCalendar): сбой при старте не оставит без календаря на 6 часов
     setInterval(calendarTick, marketData.calendarCheckMinutes * 60_000),
     setInterval(snapshotTick, 60_000),
+    setInterval(betaTick, 60 * 60_000),
   ];
 
   const stop = async (signal: string) => {

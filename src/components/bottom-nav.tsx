@@ -2,53 +2,55 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ChartCandlestick,
-  GraduationCap,
-  House,
-  Trophy,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react";
+import { IconHome, IconLearn, IconPortfolio, IconProfile, IconRating } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
-type NavItem = { href: string; label: string; icon: LucideIcon };
+type NavItem = { href: string; label: string; icon: (p: { className?: string }) => React.ReactNode };
 
+// Порядок — как в макете «1 · Портфель»: Главная в центре.
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Главная", icon: House },
-  { href: "/market", label: "Биржа", icon: ChartCandlestick },
-  { href: "/learn", label: "Обучение", icon: GraduationCap },
-  { href: "/rating", label: "Рейтинг", icon: Trophy },
-  { href: "/profile", label: "Профиль", icon: UserRound },
+  { href: "/market", label: "Портфель", icon: IconPortfolio },
+  { href: "/learn", label: "Обучение", icon: IconLearn },
+  { href: "/", label: "Главная", icon: IconHome },
+  { href: "/rating", label: "Рейтинг", icon: IconRating },
+  { href: "/profile", label: "Профиль", icon: IconProfile },
 ];
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/**
+ * На вложенных экранах Портфеля (бумага, каталог, операции…) меню нет — как в макетах:
+ * там своя кнопка «Назад», а на экране бумаги внизу «Купить / Продать».
+ */
+export function hidesBottomNav(pathname: string) {
+  return pathname.startsWith("/market/");
+}
+
 export function BottomNav() {
   const pathname = usePathname();
+  if (hidesBottomNav(pathname)) return null;
 
   return (
     <nav
       aria-label="Основная навигация"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-hair bg-white pb-[max(20px,env(safe-area-inset-bottom))]"
     >
-      <ul className="mx-auto grid h-16 max-w-md grid-cols-5">
+      <ul className="mx-auto flex max-w-md px-1 pt-2">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
-            <li key={href}>
+            <li key={href} className="flex-1">
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
-                  "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                  active ? "text-primary" : "text-muted-foreground hover:text-foreground",
+                  "flex min-h-12 flex-col items-center justify-center gap-1 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  active ? "text-brand" : "text-t2 hover:text-ink",
                 )}
               >
-                <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+                <Icon />
                 <span>{label}</span>
               </Link>
             </li>

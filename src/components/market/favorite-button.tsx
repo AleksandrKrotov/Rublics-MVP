@@ -1,8 +1,9 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { Star } from "lucide-react";
 import { setFavorite } from "@/app/(app)/market/actions";
+import { IconStar } from "@/components/icons";
+import { roundButton } from "@/components/market/ui";
 import { cn } from "@/lib/utils";
 
 export function FavoriteButton({ secid, initial }: { secid: string; initial: boolean }) {
@@ -24,12 +25,9 @@ export function FavoriteButton({ secid, initial }: { secid: string; initial: boo
           if (result.ok) setSaved(result.favorite);
         })
       }
-      className="flex size-10 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(roundButton, favorite ? "text-brand" : "text-ink")}
     >
-      <Star
-        className={cn("size-6", favorite ? "fill-amber-400 text-amber-400" : "text-muted-foreground")}
-        aria-hidden
-      />
+      <IconStar filled={favorite} />
     </button>
   );
 }

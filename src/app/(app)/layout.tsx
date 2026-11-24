@@ -22,7 +22,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <main className="mx-auto min-h-dvh max-w-md px-4 pt-6 pb-[calc(4rem+env(safe-area-inset-bottom)+1.5rem)]">
+      <main className="mx-auto min-h-dvh max-w-md px-4 pt-6 pb-[calc(76px+env(safe-area-inset-bottom)+24px)]">
         {children}
       </main>
       <BottomNav />

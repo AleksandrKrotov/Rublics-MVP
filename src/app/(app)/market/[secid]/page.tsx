@@ -1,134 +1,124 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { notFound } from "next/navigation";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { BackLink } from "@/components/back-link";
-import { MoneyChange, PctChange } from "@/components/market/change";
-import { FavoriteButton } from "@/components/market/favorite-button";
-import { InstrumentAvatar } from "@/components/market/instrument-avatar";
+import { IconCards, IconPlay } from "@/components/icons";
 import { PriceChart } from "@/components/market/price-chart";
 import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
-import { buttonVariants } from "@/components/ui/button";
+import { toneClass } from "@/components/market/ui";
+import { IndicatorsCard } from "@/components/security/indicators-card";
+import { loadSecurity } from "@/components/security/load";
+import { SecurityShell } from "@/components/security/shell";
+import { COMPANY_STORIES_STUB } from "@/content/company-stories";
 import { marketData } from "@/config/economy";
-import { formatInt, formatMoney, formatPrice, plural } from "@/lib/format";
-import { getInstrumentView, getMarketView } from "@/lib/market/queries";
-import { requireReadyPlayer } from "@/lib/player";
-import { safeDecode } from "@/lib/safe-redirect";
+import { formatInt, formatPct1, formatRub, plural, signOf } from "@/lib/format";
+import { asOfText, indicatorValues } from "@/lib/market/indicator-values";
+import { getSecurityStats } from "@/lib/market/queries";
 import { cn } from "@/lib/utils";
 
-async function InstrumentScreen({ params }: { params: Promise<{ secid: string }> }) {
-  const user = await requireReadyPlayer();
-  const { secid } = await params;
-  const [view, market] = await Promise.all([
-    getInstrumentView(user.id, safeDecode(secid)),
-    getMarketView(),
-  ]);
-  if (!view) notFound();
-
+async function Overview({ params }: { params: Promise<{ secid: string }> }) {
+  const data = await loadSecurity(params);
+  const { view, market } = data;
   const q = view.quote;
+  const last = q ? Number(q.last) : null;
+  const stats = await getSecurityStats(view.secid, last);
+  const card = stats?.card ?? null;
   const dayAbs = q?.prevClose ? Number(q.last) - Number(q.prevClose) : null;
   const pos = view.position;
-  // Сделки — только во время торгов и при свежих данных
-  const canTrade = Boolean(q && !q.stale && market.open);
+
+  const values = indicatorValues({
+    capitalization: q?.capitalization ?? null,
+    valueToday: q?.valueToday ?? null,
+    range: stats?.range ?? null,
+    dividendYield: stats?.dividendYield ?? null,
+    beta: view.beta,
+    lotSize: view.lotSize,
+    fundamentals: card?.fundamentals ?? null,
+  });
+
+  const header = (
+    <>
+      <div className="text-[36px] leading-[1.1] font-bold">{q ? formatRub(q.last) : "—"}</div>
+      {q && q.changePct != null && (
+        <div className={cn("text-sm font-semibold", toneClass(q.changePct))}>
+          {dayAbs != null && `${formatRub(dayAbs, { signed: true })} · `}
+          {formatPct1(q.changePct)} за сутки
+        </div>
+      )}
+    </>
+  );
 
   return (
-    <div className="space-y-6">
-      <BackLink href="/market" label="Биржа" />
-
-      <div className="flex items-start gap-3">
-        <InstrumentAvatar secid={view.secid} name={view.shortName} size="lg" />
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-2xl leading-tight font-semibold tracking-tight">{view.shortName}</h1>
-          <p className="text-sm text-muted-foreground">
-            {view.secid}
-            {view.sector && ` · ${view.sector}`}
-          </p>
-        </div>
-        <FavoriteButton secid={view.secid} initial={view.favorite} />
-      </div>
-
-      <div className="space-y-1">
-        <p className="text-3xl font-semibold tracking-tight">{q ? formatPrice(q.last) : "—"}</p>
-        {q && dayAbs != null && (
-          <p className="text-sm">
-            <MoneyChange abs={dayAbs} pct={q.changePct} />{" "}
-            <span className="text-muted-foreground">за день</span>
-          </p>
-        )}
-        {q && dayAbs == null && <PctChange value={q.changePct} className="text-sm" />}
-        <QuoteStatus quote={q} market={market} />
-      </div>
-
+    <SecurityShell data={data} tab="overview">
       {/* Во время торгов цена и хвост графика обновляются сами */}
       {market.open && <AutoRefresh seconds={marketData.clientRefreshSeconds} />}
-      <PriceChart secid={view.secid} refreshSeconds={market.open ? marketData.clientRefreshSeconds : undefined} />
+      <PriceChart
+        secid={view.secid}
+        header={header}
+        refreshSeconds={market.open ? marketData.clientRefreshSeconds : undefined}
+      />
+      <div className="-mt-2 text-[13px] text-t2">
+        <QuoteStatus quote={q} market={market} />
+      </div>
+      <MarketClosedNotice market={market} />
 
       {pos && (
-        <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="text-sm text-muted-foreground">В портфеле</p>
-          <p className="mt-1 font-medium">
+        <div className="flex flex-col gap-1 rounded-[20px] bg-white p-4">
+          <span className="text-[13px] text-t2">В портфеле</span>
+          <span className="text-base font-semibold">
             {formatInt(pos.quantity)} {plural(pos.quantity, ["акция", "акции", "акций"])}
-            {q && ` · ${formatMoney(Number(q.last) * pos.quantity)}`}
-          </p>
-          <p className="text-sm text-muted-foreground">Средняя цена покупки: {formatPrice(pos.avgPrice)}</p>
-          {q && (
-            <p className="text-sm">
-              <MoneyChange
-                abs={(Number(q.last) - Number(pos.avgPrice)) * pos.quantity}
-                pct={(Number(q.last) / Number(pos.avgPrice) - 1) * 100}
-              />{" "}
-              <span className="text-muted-foreground">за всё время</span>
-            </p>
+            {last != null && ` · ${formatRub(last * pos.quantity)}`}
+          </span>
+          <span className="text-[13px] text-t2">Средняя цена покупки {formatRub(pos.avgPrice)}</span>
+          {last != null && (
+            <span className={cn("text-[13px] font-medium", toneClass(last - Number(pos.avgPrice)))}>
+              {signOf(last - Number(pos.avgPrice))}
+              {formatRub(Math.abs((last - Number(pos.avgPrice)) * pos.quantity))} ·{" "}
+              {formatPct1((last / Number(pos.avgPrice) - 1) * 100)} за всё время
+            </span>
           )}
         </div>
       )}
 
-      <section className="space-y-2">
-        <h2 className="font-semibold">О компании</h2>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {view.description ?? `${view.name}. Подробное описание компании появится позже.`}
+      <div className="flex flex-col gap-2 rounded-[20px] bg-white p-4">
+        <h2 className="m-0 text-lg font-bold">О компании</h2>
+        <p className="m-0 text-sm leading-[1.45]">
+          {card?.about ?? view.description ?? `${view.name}. Подробное описание компании появится позже.`}
         </p>
-        <p className="text-sm text-muted-foreground">
-          В одном лоте {formatInt(view.lotSize)} {plural(view.lotSize, ["акция", "акции", "акций"])}.
-        </p>
-      </section>
-
-      <MarketClosedNotice market={market} />
-
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] grid grid-cols-2 gap-3 bg-background/95 py-2 backdrop-blur">
-        {canTrade ? (
-          <Link href={`/market/${view.secid}/trade?side=BUY`} className={cn(buttonVariants({ size: "lg" }), "h-12 text-base")}>
-            Купить
-          </Link>
-        ) : (
-          <span className={cn(buttonVariants({ size: "lg" }), "pointer-events-none h-12 text-base opacity-50")} aria-disabled>
-            Купить
-          </span>
-        )}
-        {canTrade && pos ? (
-          <Link
-            href={`/market/${view.secid}/trade?side=SELL`}
-            className={cn(buttonVariants({ size: "lg", variant: "outline" }), "h-12 text-base")}
-          >
-            Продать
-          </Link>
-        ) : (
-          <span
-            className={cn(buttonVariants({ size: "lg", variant: "outline" }), "pointer-events-none h-12 text-base opacity-50")}
-            aria-disabled
-          >
-            Продать
-          </span>
-        )}
+        <div className="flex items-center justify-between gap-3 pt-1 text-sm">
+          <span className="text-t2">Эмитент</span>
+          <span className="text-right font-semibold">{card?.issuer ?? view.name}</span>
+        </div>
       </div>
-    </div>
+
+      <div className="flex flex-col gap-2">
+        <h2 className="m-0 mx-1 text-lg font-bold">От представителей компании</h2>
+        <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+          {COMPANY_STORIES_STUB.map((s) => (
+            <div
+              key={s.title}
+              aria-disabled="true"
+              className="flex h-[196px] w-[148px] flex-none flex-col justify-between rounded-[20px] p-3.5 text-white"
+              style={{ backgroundColor: s.bg }}
+            >
+              {s.kind === "video" ? <IconPlay size={32} /> : <IconCards size={32} />}
+              <span className="text-sm leading-tight font-semibold">
+                {s.title}
+                <span className="mt-1 block text-xs font-medium opacity-70">Скоро</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <IndicatorsCard values={values} asOf={card ? asOfText(card.fundamentals.asOf) : null} />
+    </SecurityShell>
   );
 }
 
-export default function InstrumentPage({ params }: PageProps<"/market/[secid]">) {
+/** «2.1 · Бумага — Основная» (и «Все показатели»). */
+export default function SecurityPage({ params }: PageProps<"/market/[secid]">) {
   return (
-    <Suspense fallback={<div className="h-[32rem] animate-pulse rounded-2xl bg-muted" />}>
-      <InstrumentScreen params={params} />
+    <Suspense fallback={<div className="h-[32rem] animate-pulse rounded-[20px] bg-white" />}>
+      <Overview params={params} />
     </Suspense>
   );
 }

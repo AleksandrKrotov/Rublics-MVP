@@ -69,6 +69,26 @@ export type IssQuote = {
   changePct: number | null;
   tradingStatus: string | null;
   priceAt: Date | null;
+  /** Мини-стакан: лучшие цены и все заявки в очереди, лотов. Вне торгов ISS отдаёт null. */
+  bid: number | null;
+  offer: number | null;
+  bidDepthLots: number | null;
+  offerDepthLots: number | null;
+  /** Оборот за день, ₽. */
+  valueToday: number | null;
+  /** Капитализация выпуска, ₽. */
+  capitalization: number | null;
+};
+
+/** Целое число ≥ 0 (объёмы, лоты); иначе null. */
+const count = (v: unknown) => {
+  const n = finite(v);
+  return n != null && n >= 0 && Number.isInteger(n) ? n : null;
+};
+/** Сумма ≥ 0; иначе null. */
+const amount = (v: unknown) => {
+  const n = finite(v);
+  return n != null && n >= 0 ? n : null;
 };
 
 /** Разбор ответа securities+marketdata (отдельно — чтобы проверять тестами). */
@@ -100,6 +120,10 @@ export function parseQuotes(json: Record<string, unknown>): IssQuote[] {
           : null;
 
     const lot = finite(s.LOTSIZE);
+    let bid = price(m.BID);
+    let offer = price(m.OFFER);
+    // Перевёрнутый стакан (покупка дороже продажи) — мусор, лучшие цены не показываем
+    if (bid != null && offer != null && bid > offer) bid = offer = null;
     out.push({
       secid,
       board,
@@ -110,6 +134,12 @@ export function parseQuotes(json: Record<string, unknown>): IssQuote[] {
       changePct,
       tradingStatus: str(m.TRADINGSTATUS),
       priceAt,
+      bid,
+      offer,
+      bidDepthLots: count(m.BIDDEPTHT),
+      offerDepthLots: count(m.OFFERDEPTHT),
+      valueToday: amount(m.VALTODAY),
+      capitalization: price(m.ISSUECAPITALIZATION),
     });
   }
   return out;
@@ -154,13 +184,14 @@ export async function fetchCandles(
   secid: string,
   interval: IssInterval,
   from: string,
+  till?: string,
 ): Promise<{ candles: IssCandle[]; skipped: number }> {
   const candles: IssCandle[] = [];
   let skipped = 0;
   for (let start = 0, page = 0; page < MAX_CANDLE_PAGES; page++) {
     const url =
       `${SHARES}/boards/${board}/securities/${encodeURIComponent(secid)}/candles.json` +
-      `?iss.meta=off&interval=${ISS_INTERVAL[interval]}&from=${from}&start=${start}`;
+      `?iss.meta=off&interval=${ISS_INTERVAL[interval]}&from=${from}${till ? `&till=${till}` : ""}&start=${start}`;
     const list = rows((await issGet(url)).candles);
     for (const r of list) {
       const c = parseCandle(r);
@@ -171,6 +202,24 @@ export async function fetchCandles(
     start += list.length;
   }
   return { candles, skipped };
+}
+
+/** Дневные свечи индекса (IMOEX) с даты `from` — для расчёта беты. */
+export async function fetchIndexDailyCandles(secid: string, from: string) {
+  const candles: IssCandle[] = [];
+  for (let start = 0, page = 0; page < MAX_CANDLE_PAGES; page++) {
+    const url =
+      `${ISS}/engines/stock/markets/index/securities/${encodeURIComponent(secid)}/candles.json` +
+      `?iss.meta=off&interval=24&from=${from}&start=${start}`;
+    const list = rows((await issGet(url)).candles);
+    for (const r of list) {
+      const c = parseCandle(r);
+      if (c) candles.push(c);
+    }
+    if (list.length < 500) break;
+    start += list.length;
+  }
+  return candles;
 }
 
 /** Календарь торгов фондового рынка: дни недели + исключения (праздники, выходные без торгов). */

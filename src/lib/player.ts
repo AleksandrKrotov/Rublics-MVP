@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@/generated/prisma/client";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { auth as authConfig } from "@/config/economy";
@@ -37,7 +38,14 @@ export const ensurePlayer = cache(async (userId: string) => {
   if (profile && portfolio) return profile;
 
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { publicId: true } });
-  await initNewUser(userId, user.publicId);
+  try {
+    await initNewUser(userId, user.publicId);
+  } catch (e) {
+    // Два запроса восстанавливали профиль одновременно: второй упёрся в уникальность —
+    // значит, первый уже всё создал. Повторяем один раз (портфель создастся, если его ещё нет).
+    if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+    await initNewUser(userId, user.publicId);
+  }
   return db.profile.findUniqueOrThrow({ where: { userId }, select: PROFILE_SELECT });
 });
 

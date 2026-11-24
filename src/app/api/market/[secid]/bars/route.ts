@@ -9,7 +9,7 @@ import { readyPlayerOrResponse } from "@/lib/player";
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Экран бумаги перезапрашивает график раз в минуту — кеш браузера не должен отдавать старое
 const NO_STORE = { "Cache-Control": "private, no-store" };
-const timeframe = z.enum(["day", "week", "month", "year"]);
+const timeframe = z.enum(["day", "week", "month", "halfYear", "year", "all"]);
 
 /** Точки графика из нашей БД (свечи от worker). Браузер к Мосбирже не ходит. */
 export async function GET(request: Request, ctx: RouteContext<"/api/market/[secid]/bars">) {

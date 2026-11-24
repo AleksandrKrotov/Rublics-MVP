@@ -80,12 +80,13 @@ test.describe.serial("новый игрок", () => {
     expect(positionOf(email, "SBER")).toBe(1);
 
     // ── Портфель и операции ──
-    await page.goto("/market/portfolio");
-    await expect(page.getByRole("link", { name: /Сбер/ })).toBeVisible();
-    await expect(page.getByText(/1 шт\./)).toBeVisible();
+    await page.goto("/market");
+    await expect(page.getByRole("link", { name: /Сбербанк/ })).toBeVisible();
+    await expect(page.getByText("SBER · 1 шт")).toBeVisible();
     await page.getByRole("link", { name: "Операции" }).click();
-    await expect(page.getByText("Покупка · Сбер")).toBeVisible();
-    await expect(page.getByText("Продажа · Сбер")).toBeVisible();
+    await expect(page.getByText("Покупка · Сбербанк")).toBeVisible();
+    await expect(page.getByText("Продажа · Сбербанк")).toBeVisible();
+    await expect(page.getByText("Стартовый капитал")).toBeVisible();
 
     // Кэш сходится с журналом до копейки
     expect(cashOf(email)).toBe(ledgerSumOf(email));

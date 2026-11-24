@@ -114,11 +114,11 @@ export function TradeForm(props: Props) {
   if (result) {
     const bought = result.side === "BUY";
     return (
-      <div className="space-y-5 rounded-2xl border border-border bg-card p-5 text-center">
-        <CheckCircle2 className="mx-auto size-12 text-gain" aria-hidden />
+      <div className="space-y-5 rounded-[20px] bg-white p-5 text-center">
+        <CheckCircle2 className="mx-auto size-12 text-pos" aria-hidden />
         <div className="space-y-1">
           <p className="text-xl font-semibold">{bought ? "Покупка совершена!" : "Продажа совершена!"}</p>
-          <p className="text-muted-foreground">
+          <p className="text-t2">
             {bought ? "Куплено" : "Продано"} {formatInt(result.quantity)} {shares(result.quantity)} {props.shortName} по{" "}
             {formatPrice(result.price)}
           </p>
@@ -130,7 +130,7 @@ export function TradeForm(props: Props) {
           <Row label="В портфеле" value={`${formatInt(result.positionAfter)} ${shares(result.positionAfter)}`} />
         </dl>
         <div className="grid gap-2">
-          <Link href="/market/portfolio" className={cn(buttonVariants({ size: "lg" }), "h-12 text-base")}>
+          <Link href="/market" className={cn(buttonVariants({ size: "lg" }), "h-[52px] rounded-2xl bg-ink text-base font-bold text-white hover:bg-ink/90")}>
             Посмотреть портфель
           </Link>
           <Link href={`/market/${props.secid}`} className={cn(buttonVariants({ variant: "ghost" }), "h-11")}>
@@ -143,7 +143,7 @@ export function TradeForm(props: Props) {
 
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Тип сделки" className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+      <div role="tablist" aria-label="Тип сделки" className="grid grid-cols-2 rounded-xl bg-hair p-0.5">
         {(["BUY", "SELL"] as const).map((s) => (
           <button
             key={s}
@@ -156,8 +156,8 @@ export function TradeForm(props: Props) {
               setError(null);
             }}
             className={cn(
-              "rounded-lg py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
-              side === s ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+              "h-9 rounded-[10px] text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+              side === s ? "bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,.1)]" : "text-t2",
             )}
           >
             {s === "BUY" ? "Покупка" : "Продажа"}
@@ -200,7 +200,7 @@ export function TradeForm(props: Props) {
             <Plus className="size-5" />
           </Button>
         </div>
-        <div id="lots-hint" className="flex items-center justify-between text-sm text-muted-foreground">
+        <div id="lots-hint" className="flex items-center justify-between text-sm text-t2">
           <span>
             1 лот = {formatInt(props.lotSize)} {shares(props.lotSize)}
           </span>
@@ -216,17 +216,17 @@ export function TradeForm(props: Props) {
         </div>
       </div>
 
-      <dl className="space-y-1.5 rounded-2xl border border-border bg-card p-4 text-sm">
+      <dl className="space-y-1.5 rounded-[20px] bg-white p-4 text-sm">
         <Row label="Цена за акцию" value={formatPrice(price)} />
         <Row label="Акций в сделке" value={formatInt(quantity)} />
         <Row label="Сумма" value={formatMoney(amount)} />
         <Row label={`Комиссия ${formatPct(market.commissionRate * 100, { signed: false })}`} value={formatMoney(commission)} />
-        <div className="border-t border-border pt-1.5">
+        <div className="border-t border-line pt-1.5">
           <Row label={side === "BUY" ? "Спишется" : "Получишь"} value={formatMoney(total)} strong />
         </div>
       </dl>
 
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-t2">
         {side === "BUY"
           ? `Свободно: ${formatMoney(cash)}`
           : `В портфеле: ${formatInt(props.positionQty)} ${shares(props.positionQty)}`}
@@ -241,7 +241,10 @@ export function TradeForm(props: Props) {
       {confirmKey == null ? (
         <Button
           size="lg"
-          className="h-12 w-full text-base"
+          className={cn(
+            "h-[52px] w-full rounded-2xl text-base font-bold",
+            side === "BUY" ? "bg-buy text-ink hover:bg-buy/90" : "bg-neg text-white hover:bg-neg/90",
+          )}
           disabled={problem != null}
           onClick={() => {
             setError(null);
@@ -251,12 +254,12 @@ export function TradeForm(props: Props) {
           {side === "BUY" ? "Купить" : "Продать"}
         </Button>
       ) : (
-        <div className="space-y-3 rounded-2xl border-2 border-primary/40 bg-primary/5 p-4" role="group" aria-label="Подтверждение">
+        <div className="space-y-3 rounded-[20px] bg-white p-4 ring-2 ring-ink/10" role="group" aria-label="Подтверждение">
           <p className="font-medium">
             {side === "BUY" ? "Купить" : "Продать"} {formatInt(lots)} {lotsWord(lots)} ({formatInt(quantity)} {shares(quantity)}){" "}
             {props.shortName} по {formatPrice(price)}?
           </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-t2">
             {side === "BUY" ? "Спишется" : "Получишь"} {formatMoney(total)} с учётом комиссии. Сделка пройдёт по
             последней цене биржи.
           </p>
@@ -290,7 +293,7 @@ export function TradeForm(props: Props) {
 function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="text-t2">{label}</dt>
       <dd className={cn("text-right", strong && "font-semibold text-foreground")}>{value}</dd>
     </div>
   );

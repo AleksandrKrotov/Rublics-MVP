@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 // Шрифт раздаётся с нашего сервера (пакет @fontsource), без Google Fonts и CDN.
-import "@fontsource-variable/golos-text";
+import "@fontsource-variable/inter";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +12,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#ffffff",
+  themeColor: "#f7f7f5",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -105,3 +105,32 @@ describe("разбор календаря ISS", () => {
     expect(parseCalendar({}, new Date())).toBeNull();
   });
 });
+
+describe("разбор мини-стакана и торгов за день", () => {
+  const book = { BID: 285.59, OFFER: 285.6, BIDDEPTHT: 4690389, OFFERDEPTHT: 6064613, VALTODAY: 5707754508, ISSUECAPITALIZATION: 6164368870880 };
+
+  it("лучшие цены, объёмы заявок, оборот и капитализация", () => {
+    const [q] = parseQuotes(issResponse({}, book));
+    expect(q).toMatchObject({
+      bid: 285.59,
+      offer: 285.6,
+      bidDepthLots: 4690389,
+      offerDepthLots: 6064613,
+      valueToday: 5707754508,
+      capitalization: 6164368870880,
+    });
+  });
+
+  it("вне торгов (null) — пусто, а не ноль", () => {
+    const [q] = parseQuotes(issResponse({}, { BID: null, OFFER: null, BIDDEPTHT: null, OFFERDEPTHT: null }));
+    expect([q.bid, q.offer, q.bidDepthLots, q.offerDepthLots]).toEqual([null, null, null, null]);
+  });
+
+  it("мусор отбрасывается: перевёрнутый стакан, дробные и отрицательные лоты, капитализация 0", () => {
+    const [q] = parseQuotes(
+      issResponse({}, { ...book, BID: 300, OFFER: 290, BIDDEPTHT: -1, OFFERDEPTHT: 1.5, VALTODAY: "x", ISSUECAPITALIZATION: 0 }),
+    );
+    expect([q.bid, q.offer]).toEqual([null, null]);
+    expect([q.bidDepthLots, q.offerDepthLots, q.valueToday, q.capitalization]).toEqual([null, null, null, null]);
+  });
+});

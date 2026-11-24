@@ -96,3 +96,66 @@ export function quoteStatusText(q: { tradingStatus: string | null; priceAt: Date
   if (isMskMidnight(q.priceAt)) return `Торги закрыты · цена закрытия ${formatDateMsk(q.priceAt)}`;
   return `Торги закрыты · последняя цена ${formatDateTimeMsk(q.priceAt)}`;
 }
+
+// ── Формат макетов биржи: «312,40 ₽», «−3 124 ₽», «+1,2%», «6,2 трлн ₽» ──
+
+const MINUS = "−";
+
+/** Знак для изменений: «+» и типографский минус «−». Ноль — без знака. */
+export function signOf(n: number) {
+  return n > 0 ? "+" : n < 0 ? MINUS : "";
+}
+
+function grouped(n: number, decimals: number) {
+  return new Intl.NumberFormat("ru-RU", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(n));
+}
+
+/** Сумма в рубликах: «1 248 560 ₽», «312,40 ₽»; signed — «+6 297 ₽» / «−3 124 ₽». */
+export function formatRub(
+  v: number | string,
+  { decimals = 2 as number | "auto", signed = false }: { decimals?: number | "auto"; signed?: boolean } = {},
+) {
+  const n = toNum(v);
+  // «auto»: копейки — только если они есть (3 124 ₽, но 3 125,56 ₽)
+  if (decimals === "auto") decimals = Math.round(Math.abs(n) * 100) % 100 === 0 ? 0 : 2;
+  const sign = signed ? signOf(n) : n < 0 ? MINUS : "";
+  return `${sign}${grouped(n, decimals)} ${RUBLIK_SIGN}`;
+}
+
+/** Процент с одним знаком: «+1,2%», «−0,8%»; signed = false — «11,8%». */
+export function formatPct1(v: number, { signed = true, decimals = 1 } = {}) {
+  const sign = signed ? signOf(v) : v < 0 ? MINUS : "";
+  return `${sign}${grouped(v, decimals)}%`;
+}
+
+/** Обычное число с одним знаком после запятой: «0,9», «4,1». */
+export function formatNum1(v: number, decimals = 1) {
+  return `${v < 0 ? MINUS : ""}${grouped(v, decimals)}`;
+}
+
+/** Крупная сумма коротко: «6,2 трлн ₽», «5,7 млрд ₽», «820 млн ₽». */
+export function formatCompactRub(v: number) {
+  const abs = Math.abs(v);
+  const units: [number, string][] = [
+    [1e12, "трлн"],
+    [1e9, "млрд"],
+    [1e6, "млн"],
+    [1e3, "тыс."],
+  ];
+  for (const [base, label] of units) {
+    if (abs >= base) {
+      const x = v / base;
+      const decimals = Math.abs(x) < 100 ? 1 : 0;
+      return `${v < 0 ? MINUS : ""}${grouped(x, decimals).replace(/,0$/, "")} ${label} ${RUBLIK_SIGN}`;
+    }
+  }
+  return formatRub(v, { decimals: 0 });
+}
+
+/** Дата «24.05.2027». */
+export function formatDateNumeric(d: Date) {
+  return new Intl.DateTimeFormat("ru-RU", { timeZone: MSK, day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+}

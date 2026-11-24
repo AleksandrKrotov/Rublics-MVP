@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Golos Text Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -28,6 +28,21 @@
   --color-border: var(--border);
   --color-destructive: var(--destructive);
   --color-gain: var(--gain);
+  /* Цвета макетов (design/*.pdf): фон экрана, второстепенный текст, линии, кнопки сделок */
+  --color-page: #f7f7f5;
+  --color-ink: #000000;
+  --color-t2: #757575;
+  --color-t3: #a3a3a3;
+  --color-pos: #15803d;
+  --color-neg: #e9110b;
+  --color-buy: #22c55e;
+  --color-brand: #e9110b;
+  --color-hair: #ececE8;
+  --color-line: #f1f1ee;
+  --color-tabline: #e4e4e0;
+  --color-chip-off: #cfcfca;
+  --color-violet: #522c80;
+  --color-violet-soft: #ede7f5;
   --color-loss: var(--loss);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -66,8 +81,8 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --gain: oklch(0.52 0.14 152);
-  --loss: oklch(0.56 0.2 27);
+  --gain: #15803d;
+  --loss: #e9110b;
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -128,9 +143,25 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-page text-foreground;
+    letter-spacing: -0.02em;
   }
   html {
     @apply font-sans;
   }
+}
+/* Иконки макетов: контур 1.8, скруглённые концы */
+.ic {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

@@ -5,7 +5,8 @@
 import { marketData } from "@/config/economy";
 import type { Db } from "@/lib/db-client";
 import { readCalendar, writeCalendar } from "@/lib/market/calendar-store";
-import { fetchCalendar, fetchCandles, fetchQuotes, type IssInterval } from "@/lib/market/moex";
+import { calcBeta } from "@/lib/market/beta";
+import { fetchCalendar, fetchCandles, fetchIndexDailyCandles, fetchQuotes, type IssInterval } from "@/lib/market/moex";
 import { addDays, mskDayKey } from "@/lib/market/time";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -59,6 +60,12 @@ export async function syncQuotes(db: Db) {
           changePct: q.changePct,
           tradingStatus: q.tradingStatus,
           priceAt: q.priceAt,
+          bid: q.bid,
+          offer: q.offer,
+          bidDepthLots: q.bidDepthLots == null ? null : BigInt(q.bidDepthLots),
+          offerDepthLots: q.offerDepthLots == null ? null : BigInt(q.offerDepthLots),
+          valueToday: q.valueToday,
+          capitalization: q.capitalization,
           syncedAt,
         };
         await db.quote.upsert({
@@ -111,6 +118,53 @@ async function syncInterval(db: Db, interval: IssInterval, defaultFrom: string) 
   log(`свечи ${interval}: ${total}${skipped ? `, отброшено битых: ${skipped}` : ""}${failed ? `, бумаг с ошибкой: ${failed}` : ""}`);
 }
 
+const BACKFILL_KEY = "d1_backfill_from";
+
+/**
+ * Дневные свечи глубже уже сохранённых (история увеличена в настройках): один раз докачиваем
+ * от `from` до самой ранней сохранённой. Что докачано — помним в AppState, чтобы бумаги
+ * с короткой историей торгов не запрашивались повторно каждые 5 минут.
+ */
+async function backfillDaily(db: Db, from: string) {
+  const state = await db.appState.findUnique({ where: { key: BACKFILL_KEY } });
+  const done = (state?.value ?? {}) as Record<string, string>;
+  let changed = false;
+  for (const inst of await activeStocks(db)) {
+    if (done[inst.secid] && done[inst.secid] <= from) continue;
+    try {
+      const first = await db.priceBar.findFirst({
+        where: { instrumentId: inst.id, interval: "D1" },
+        orderBy: { ts: "asc" },
+        select: { ts: true },
+      });
+      if (!first) continue; // свечей ещё нет — обычная загрузка начнёт с from
+      if (mskDayKey(first.ts) > from) {
+        const res = await fetchCandles(inst.board, inst.secid, "D1", from, mskDayKey(first.ts));
+        for (const c of res.candles) {
+          const data = { open: c.open, high: c.high, low: c.low, close: c.close, volume: BigInt(Math.round(c.volume)) };
+          await db.priceBar.upsert({
+            where: { instrumentId_interval_ts: { instrumentId: inst.id, interval: "D1", ts: c.ts } },
+            create: { instrumentId: inst.id, interval: "D1", ts: c.ts, ...data },
+            update: data,
+          });
+        }
+        log(`свечи 1 д ${inst.secid}: докачано в прошлое ${res.candles.length}`);
+      }
+      done[inst.secid] = from;
+      changed = true;
+    } catch (e) {
+      log(`свечи 1 д ${inst.secid}: докачка — ${errText(e)}`);
+    }
+  }
+  if (changed) {
+    await db.appState.upsert({
+      where: { key: BACKFILL_KEY },
+      create: { key: BACKFILL_KEY, value: done },
+      update: { value: done },
+    });
+  }
+}
+
 /** Удаляем мелкие свечи старше срока хранения. */
 async function cleanupBars(db: Db) {
   const now = Date.now();
@@ -159,8 +213,49 @@ export async function syncBars(db: Db) {
     ["свечи 10 мин", () => syncInterval(db, "M10", addDays(today, -history.m10Days))],
     ["свечи 1 ч", () => syncInterval(db, "H1", addDays(today, -history.h1Days))],
     ["свечи 1 д", () => syncInterval(db, "D1", addDays(today, -history.d1Days))],
+    ["свечи 1 д в прошлое", () => backfillDaily(db, addDays(today, -history.d1Days))],
     ["очистка", () => cleanupBars(db)],
   ]);
+}
+
+/**
+ * Бета каждой акции к индексу МосБиржи по дневным свечам за год. Раз в сутки (beta.recalcHours):
+ * один запрос индекса к ISS, свечи бумаг — из нашей БД. Мало общих дней — бета null («нет данных»).
+ */
+export async function syncBeta(db: Db, now = new Date()) {
+  const { beta } = marketData;
+  const fresh = new Date(now.getTime() - beta.recalcHours * 60 * 60_000);
+  const stocks = await db.instrument.findMany({
+    where: { isActive: true, type: "STOCK" },
+    select: { id: true, secid: true, betaAt: true },
+  });
+  const due = stocks.filter((s) => !s.betaAt || s.betaAt < fresh);
+  if (due.length === 0) return;
+
+  const from = addDays(mskDayKey(now), -beta.days);
+  const index = await fetchIndexDailyCandles(beta.indexSecid, from);
+  const indexCloses = index.map((c) => ({ day: mskDayKey(c.ts), close: c.close }));
+  for (const s of due) {
+    try {
+      const bars = await db.priceBar.findMany({
+        where: { instrumentId: s.id, interval: "D1", ts: { gte: new Date(now.getTime() - beta.days * DAY_MS) } },
+        orderBy: { ts: "asc" },
+        select: { ts: true, close: true },
+      });
+      const value = calcBeta(
+        bars.map((b) => ({ day: mskDayKey(b.ts), close: Number(b.close) })),
+        indexCloses,
+        beta.minObservations,
+      );
+      await db.instrument.update({
+        where: { id: s.id },
+        data: { beta: value == null ? null : Number(value.toFixed(4)), betaAt: now },
+      });
+    } catch (e) {
+      log(`бета ${s.secid}: ${errText(e)}`);
+    }
+  }
+  log(`бета: пересчитано ${due.length}, индекс ${beta.indexSecid}: ${index.length} дней`);
 }
 
 /** Полный цикл: цены и свечи (для ручного запуска и проверок). */

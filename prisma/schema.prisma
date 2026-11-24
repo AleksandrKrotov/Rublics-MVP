@@ -497,6 +497,9 @@ model Instrument {
   logo        String? // путь к локальному файлу
   description String?
   isActive    Boolean        @default(true)
+  // Бета к индексу МосБиржи за год (worker раз в сутки по дневным свечам)
+  beta        Decimal?       @db.Decimal(9, 4)
+  betaAt      DateTime?
 
   // Облигации (заложено, реализация — позже)
   faceValue       Decimal?  @db.Decimal(20, 6)
@@ -529,15 +532,22 @@ model Instrument {
 
 // Последняя котировка (MOEX ISS, задержка 15 мин)
 model Quote {
-  instrumentId  String     @id
-  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
-  last          Decimal    @db.Decimal(20, 6)
-  prevClose     Decimal?   @db.Decimal(20, 6)
-  changePct     Decimal?   @db.Decimal(9, 4)
-  tradingStatus String? // "T" — идут торги, "N" — нет (по данным ISS)
-  priceAt       DateTime? // момент последней сделки на бирже (с задержкой 15 мин)
-  syncedAt      DateTime   @default(now()) // когда worker последний раз получил данные
-  updatedAt     DateTime   @updatedAt
+  instrumentId   String     @id
+  instrument     Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  last           Decimal    @db.Decimal(20, 6)
+  prevClose      Decimal?   @db.Decimal(20, 6)
+  changePct      Decimal?   @db.Decimal(9, 4)
+  tradingStatus  String? // "T" — идут торги, "N" — нет (по данным ISS)
+  priceAt        DateTime? // момент последней сделки на бирже (с задержкой 15 мин)
+  // Мини-стакан и торги за день (бесплатный marketdata ISS, задержка 15 мин). Вне торгов — null.
+  bid            Decimal?   @db.Decimal(20, 6) // лучшая цена покупки
+  offer          Decimal?   @db.Decimal(20, 6) // лучшая цена продажи
+  bidDepthLots   BigInt? // все заявки на покупку, лотов (BIDDEPTHT)
+  offerDepthLots BigInt? // все заявки на продажу, лотов (OFFERDEPTHT)
+  valueToday     Decimal?   @db.Decimal(24, 2) // оборот за день, ₽ (VALTODAY)
+  capitalization Decimal?   @db.Decimal(24, 2) // капитализация выпуска, ₽ (ISSUECAPITALIZATION)
+  syncedAt       DateTime   @default(now()) // когда worker последний раз получил данные
+  updatedAt      DateTime   @updatedAt
 
   @@map("quotes")
 }
