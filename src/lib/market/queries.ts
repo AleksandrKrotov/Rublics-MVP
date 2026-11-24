@@ -220,7 +220,9 @@ export async function getSecurityStats(secid: string, lastPrice: number | null) 
   const now = new Date();
   const today = mskDayKey(now);
   const yearAgo = new Date(now.getTime() - 365 * 24 * 60 * 60_000);
-  const oldestRecord = card?.dividends.reduce((m, d) => (d.recordDate < m ? d.recordDate : m), today) ?? today;
+  // Игроку — только выплаты, проверенные контентом (verified)
+  const verified = (card?.dividends ?? []).filter((d) => d.verified);
+  const oldestRecord = verified.reduce((m, d) => (d.recordDate < m ? d.recordDate : m), today);
   const bars = await db.priceBar.findMany({
     where: { instrumentId: instrument.id, interval: "D1", ts: { gte: mskDayStart(addDays(oldestRecord < mskDayKey(yearAgo) ? oldestRecord : mskDayKey(yearAgo), -15)) } },
     orderBy: { ts: "asc" },
@@ -229,7 +231,7 @@ export async function getSecurityStats(secid: string, lastPrice: number | null) 
   const range = yearRange(bars.filter((b) => b.ts >= yearAgo).map((b) => ({ low: Number(b.low), high: Number(b.high) })));
   const closes = bars.map((b) => ({ day: mskDayKey(b.ts), close: Number(b.close) }));
 
-  const dividends = [...(card?.dividends ?? [])]
+  const dividends = [...verified]
     .sort((a, b) => (a.recordDate < b.recordDate ? 1 : -1))
     .map((d) => {
       const upcoming = d.recordDate > today;
@@ -238,7 +240,7 @@ export async function getSecurityStats(secid: string, lastPrice: number | null) 
       return { ...d, upcoming, yieldPct: payoutYield(d.amount, base) };
     });
   const paid12m = paidInWindow(
-    (card?.dividends ?? []).map((d) => ({ recordDate: d.recordDate, amount: d.amount })),
+    verified.map((d) => ({ recordDate: d.recordDate, amount: d.amount })),
     today,
     marketData.dividendWindowDays,
   );
@@ -247,7 +249,9 @@ export async function getSecurityStats(secid: string, lastPrice: number | null) 
     range,
     dividends,
     paid12m,
-    dividendYield: card && card.dividends.length > 0 ? payoutYield(paid12m, lastPrice) : null,
+    dividendYield: verified.length > 0 ? payoutYield(paid12m, lastPrice) : null,
+    /** Выплаты в контенте есть, но ещё не проверены — на экране «данные проверяются». */
+    unverifiedDividends: (card?.dividends.length ?? 0) - verified.length,
   };
 }
 export type SecurityStats = NonNullable<Awaited<ReturnType<typeof getSecurityStats>>>;

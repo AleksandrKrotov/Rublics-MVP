@@ -92,6 +92,34 @@ describe("диапазон за год и дивиденды", () => {
 });
 
 describe("строки «Финансовых показателей»", () => {
+  it("непроверенное контентом число (verified: false) — прочерк, даже если значение есть", () => {
+    const src = "https://x";
+    const v = indicatorValues({
+      capitalization: 1e12,
+      valueToday: null,
+      range: null,
+      dividendYield: null,
+      beta: null,
+      lotSize: 1,
+      fundamentals: {
+        asOf: "2026-02-26",
+        period: "МСФО за 2025 год",
+        pe: { value: 4.1, source: src, verified: false },
+        pb: { value: 0.9, source: src, verified: true },
+        ps: null,
+        revenue: { value: 3.4e12, source: src, verified: false },
+        netIncome: { value: 92.5e9, source: src, verified: false, needsReview: "убыток?" },
+        eps: null,
+        roe: null,
+        dividendPerYear: { value: 36.9, source: src, verified: false },
+        payoutRatio: null,
+      },
+    });
+    expect([v.pe, v.revenue, v.netIncome, v.divYear]).toEqual([NO_VALUE, NO_VALUE, NO_VALUE, NO_VALUE]);
+    expect(v.pb).toBe("0,9");
+    expect(v.cap).not.toBe(NO_VALUE); // данные ISS проверки не требуют
+  });
+
   const empty = { capitalization: null, valueToday: null, range: null, dividendYield: null, beta: null, lotSize: 10, fundamentals: null };
 
   it("нет данных — прочерк, а лот есть всегда", () => {
@@ -114,15 +142,15 @@ describe("строки «Финансовых показателей»", () => {
       fundamentals: {
         asOf: "2026-02-26",
         period: "МСФО за 2025 год",
-        pe: { value: 4.1, source: "https://x" },
-        pb: { value: 0.9, source: "https://x" },
+        pe: { value: 4.1, source: "https://x", verified: true },
+        pb: { value: 0.9, source: "https://x", verified: true },
         ps: null,
-        revenue: { value: 3.4e12, source: "https://x" },
-        netIncome: { value: 1.6e12, source: "https://x" },
-        eps: { value: 76, source: "https://x" },
-        roe: { value: 22, source: "https://x" },
-        dividendPerYear: { value: 36.9, source: "https://x" },
-        payoutRatio: { value: 49, source: "https://x" },
+        revenue: { value: 3.4e12, source: "https://x", verified: true },
+        netIncome: { value: 1.6e12, source: "https://x", verified: true },
+        eps: { value: 76, source: "https://x", verified: true },
+        roe: { value: 22, source: "https://x", verified: true },
+        dividendPerYear: { value: 36.9, source: "https://x", verified: true },
+        payoutRatio: { value: 49, source: "https://x", verified: true },
       },
     });
     expect(v).toMatchObject({

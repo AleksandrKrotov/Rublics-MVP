@@ -1,6 +1,6 @@
 // Значения строк «Финансовых показателей» — строками для экрана. Нет данных — «—». Чистая функция.
 
-import type { CompanyCard } from "@/content/companies/types";
+import type { CompanyCard, Sourced } from "@/content/companies/types";
 import type { IndicatorKey } from "@/content/indicator-hints";
 import { formatCompactRub, formatNum1, formatPct1, formatRub, plural } from "@/lib/format";
 
@@ -25,18 +25,20 @@ function rangeText(r: { low: number; high: number }) {
 export function indicatorValues(x: IndicatorInput): Record<IndicatorKey, string> {
   const f = x.fundamentals;
   const or = <T,>(v: T | null | undefined, fmt: (v: T) => string) => (v == null ? NO_VALUE : fmt(v));
+  // Числа из контента — только проверенные человеком (verified), иначе «—»
+  const ok = (v: Sourced | null | undefined) => (v && v.verified ? v.value : null);
   return {
     cap: or(x.capitalization, formatCompactRub),
-    pe: or(f?.pe?.value, (v) => formatNum1(v)),
-    pb: or(f?.pb?.value, (v) => formatNum1(v)),
-    ps: or(f?.ps?.value, (v) => formatNum1(v)),
-    revenue: or(f?.revenue?.value, formatCompactRub),
-    netIncome: or(f?.netIncome?.value, formatCompactRub),
-    eps: or(f?.eps?.value, (v) => formatRub(v, { decimals: "auto" })),
-    roe: or(f?.roe?.value, (v) => formatPct1(v, { signed: false })),
+    pe: or(ok(f?.pe), (v) => formatNum1(v)),
+    pb: or(ok(f?.pb), (v) => formatNum1(v)),
+    ps: or(ok(f?.ps), (v) => formatNum1(v)),
+    revenue: or(ok(f?.revenue), formatCompactRub),
+    netIncome: or(ok(f?.netIncome), formatCompactRub),
+    eps: or(ok(f?.eps), (v) => formatRub(v, { decimals: "auto" })),
+    roe: or(ok(f?.roe), (v) => formatPct1(v, { signed: false })),
     divYield: or(x.dividendYield, (v) => formatPct1(v, { signed: false })),
-    divYear: or(f?.dividendPerYear?.value, (v) => (v === 0 ? "не платила" : `${formatRub(v, { decimals: "auto" })} на акцию`)),
-    payout: or(f?.payoutRatio?.value, (v) => formatPct1(v, { signed: false, decimals: 0 })),
+    divYear: or(ok(f?.dividendPerYear), (v) => (v === 0 ? "не платила" : `${formatRub(v, { decimals: "auto" })} на акцию`)),
+    payout: or(ok(f?.payoutRatio), (v) => formatPct1(v, { signed: false, decimals: 0 })),
     volume: or(x.valueToday, (v) => (v === 0 ? NO_VALUE : formatCompactRub(v))),
     range: or(x.range, rangeText),
     beta: or(x.beta, (v) => formatNum1(v)),

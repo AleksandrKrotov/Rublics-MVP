@@ -59,8 +59,15 @@ describe("контент компаний (src/content/companies)", () => {
         if (v == null || typeof v !== "object") continue;
         expect(Number.isFinite(v.value), `${c.secid}.${key}`).toBe(true);
         expect(v.source, `${c.secid}.${key}`).toMatch(/^https:\/\//);
+        expect(typeof v.verified, `${c.secid}.${key}`).toBe("boolean");
       }
     }
+  });
+
+  it("прибыль Лукойла помечена как требующая проверки и не проверена", () => {
+    const lkoh = companies.find((c) => c.secid === "LKOH")!;
+    expect(lkoh.fundamentals.netIncome?.needsReview).toMatch(/убыт/i);
+    expect(lkoh.fundamentals.netIncome?.verified).toBe(false);
   });
 
   it("дивиденды: дата отсечки, сумма > 0, статус и источник", () => {
@@ -71,6 +78,7 @@ describe("контент компаний (src/content/companies)", () => {
         expect(d.amount, id).toBeGreaterThan(0);
         expect(["paid", "approved", "recommended"], id).toContain(d.status);
         expect(d.source, id).toMatch(/^https:\/\//);
+        expect(typeof d.verified, id).toBe("boolean");
       }
     }
   });

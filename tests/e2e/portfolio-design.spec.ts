@@ -86,6 +86,9 @@ test.describe.serial("экраны Портфеля", () => {
     await expect(page.getByText(/Отчётность: данные на \d\d\.\d\d\.\d{4}/)).toBeVisible();
     await expect(page.getByText("Капитализация")).toBeVisible();
     await page.getByRole("button", { name: "Все показатели" }).click();
+    // Непроверенные показатели из контента — прочерк; данные ISS (лот) — есть
+    await expect(page.getByText("P/E").locator("xpath=../..")).toContainText("—");
+    await expect(page.getByText("Размер лота").locator("xpath=../..")).toContainText("1 акция");
     await expect(page.getByText("Размер лота")).toBeVisible();
     await expect(page.getByText("Бета")).toBeVisible();
     await page.getByRole("button", { name: "Что такое P/E" }).click();
@@ -101,8 +104,9 @@ test.describe.serial("экраны Портфеля", () => {
     await tabs.getByRole("link", { name: "Дивиденды" }).click();
     await expect(page).toHaveURL(/\/market\/SBER\/dividends$/);
     await expect(page.getByText("История выплат")).toBeVisible();
-    await expect(page.getByText("20.07.2026")).toBeVisible();
-    await expect(page.getByText("Выплачен").first()).toBeVisible();
+    // Выплаты в контенте ещё не проверены (verified: false) — игроку не показываем
+    await expect(page.getByText("Данные о выплатах проверяются — скоро появятся")).toBeVisible();
+    await expect(page.getByText("20.07.2026")).toHaveCount(0);
 
     await tabs.getByRole("link", { name: "Новости" }).click();
     await expect(page.getByText("Новостей пока нет")).toBeVisible();
@@ -125,6 +129,8 @@ test.describe.serial("экраны Портфеля", () => {
       await expect(page.getByLabel("Лучшая цена продажи 100,12")).toBeVisible();
       await expect(page.getByLabel("Лучшая цена покупки 100,10")).toBeVisible();
       await expect(page.getByText("Спред")).toBeVisible();
+      await expect(page.getByText("всего заявок на продажу")).toBeVisible();
+      await expect(page.getByText("всего заявок на покупку")).toBeVisible();
       await expect(page.getByText("Покупатели 75%")).toBeVisible();
       await expect(page.getByText("Продавцы 25%")).toBeVisible();
       await expect(page.getByText(/с задержкой 15 минут/)).toBeVisible();

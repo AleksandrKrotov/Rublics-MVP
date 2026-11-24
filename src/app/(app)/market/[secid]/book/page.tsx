@@ -44,13 +44,16 @@ async function Book({ params }: { params: Promise<{ secid: string }> }) {
       <AutoRefresh seconds={marketData.clientRefreshSeconds} />
       <div className="overflow-hidden rounded-[20px] bg-white">
         <div className="flex justify-between px-4 pt-3 pb-2 text-[13px] font-medium text-t2">
-          <span>Цена, ₽</span>
-          <span>Лотов в заявках</span>
+          <span>Лучшая цена, ₽</span>
+          <span>Всего заявок, лотов</span>
         </div>
         <div className={row} aria-label={`Лучшая цена продажи ${bookPrice(book.offer)}`}>
           <i className="absolute inset-y-0 right-0 block" style={{ width: `${width(book.offerLots)}%`, background: "rgba(233,17,11,.12)" }} />
           <span className="relative text-neg">{bookPrice(book.offer)}</span>
-          <span className="relative">{book.offerLots != null ? formatInt(book.offerLots) : "—"}</span>
+          <span className="relative text-right">
+            <span className="mr-1.5 text-[13px] font-normal text-t2">всего заявок на продажу</span>
+            {book.offerLots != null ? formatInt(book.offerLots) : "—"}
+          </span>
         </div>
         <div className="flex items-center justify-between bg-page px-4 py-2.5 text-[13px]">
           <span className="text-t2">Спред</span>
@@ -62,7 +65,10 @@ async function Book({ params }: { params: Promise<{ secid: string }> }) {
         <div className={row} aria-label={`Лучшая цена покупки ${bookPrice(book.bid)}`}>
           <i className="absolute inset-y-0 right-0 block" style={{ width: `${width(book.bidLots)}%`, background: "rgba(34,197,94,.2)" }} />
           <span className="relative text-pos">{bookPrice(book.bid)}</span>
-          <span className="relative">{book.bidLots != null ? formatInt(book.bidLots) : "—"}</span>
+          <span className="relative text-right">
+            <span className="mr-1.5 text-[13px] font-normal text-t2">всего заявок на покупку</span>
+            {book.bidLots != null ? formatInt(book.bidLots) : "—"}
+          </span>
         </div>
       </div>
 
@@ -80,7 +86,8 @@ async function Book({ params }: { params: Promise<{ secid: string }> }) {
           </>
         )}
         <span className="text-[13px] text-t2">
-          Лучшие цены и все заявки в очереди биржи — с задержкой 15 минут. Сделка в игре проходит по последней цене.
+          Слева — лучшие цены, справа — объём всех заявок в очереди биржи, а не только по лучшей цене. Данные с
+          задержкой 15 минут. Сделка в игре проходит по последней цене.
           Размер лота — {lot}.
         </span>
       </div>

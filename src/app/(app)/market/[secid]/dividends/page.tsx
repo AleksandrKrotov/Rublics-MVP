@@ -38,7 +38,11 @@ async function Dividends({ params }: { params: Promise<{ secid: string }> }) {
       <div className="flex flex-col gap-2">
         <h2 className="m-0 mx-1 text-lg font-bold">История выплат</h2>
         {list.length === 0 ? (
-          <div className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-t2">Компания пока не платила дивиденды</div>
+          <div className="rounded-[20px] bg-white px-4 py-8 text-center text-sm text-t2">
+            {stats && stats.unverifiedDividends > 0
+              ? "Данные о выплатах проверяются — скоро появятся"
+              : "Компания пока не платила дивиденды"}
+          </div>
         ) : (
           <div className="overflow-hidden rounded-[20px] bg-white">
             <div className="grid min-h-10 grid-cols-[1.2fr_1fr_1fr] items-center px-4 py-3 text-[13px] font-medium text-t2 tabular-nums">
