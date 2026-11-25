@@ -1,7 +1,7 @@
 // Общие блоки экранов Портфеля по макетам design/* (размеры, радиусы и цвета — из макетов).
 
 import Link from "next/link";
-import { IconBack } from "@/components/icons";
+import { IconBack, IconLock } from "@/components/icons";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { cn } from "@/lib/utils";
 
@@ -101,30 +101,63 @@ export function EmptyCard({ title, text, children }: { title: string; text?: str
   );
 }
 
-/** Чипы классов бумаг (Облигации · Акции · Фьючерсы · …). Пока доступны только акции. */
+/**
+ * Классы бумаг в свитчере (порядок — как в макете «5 · Избранное»).
+ * Акции открыты всегда, остальные открывает пройденный урок по теме (AssetClassUnlock).
+ */
 export const ASSET_CLASSES = [
-  { id: "bonds", label: "Облигации", enabled: false },
-  { id: "stocks", label: "Акции", enabled: true },
-  { id: "futures", label: "Фьючерсы", enabled: false },
-  { id: "fx", label: "Валюта и металлы", enabled: false },
+  { id: "BOND", label: "Облигации", types: ["BOND"], forms: ["облигация", "облигации", "облигаций"] },
+  { id: "STOCK", label: "Акции", types: ["STOCK"], forms: ["акция", "акции", "акций"] },
+  { id: "FUTURE", label: "Фьючерсы", types: ["FUTURE"], forms: ["фьючерс", "фьючерса", "фьючерсов"] },
+  { id: "CURRENCY", label: "Валюта и металлы", types: ["CURRENCY", "METAL"], forms: ["инструмент", "инструмента", "инструментов"] },
 ] as const;
+export type AssetClassId = (typeof ASSET_CLASSES)[number]["id"];
 
-export function ClassChips({ extra }: { extra?: { label: string }[] }) {
+export type ClassAccess = { unlocked: string[]; lessonFor: Partial<Record<string, string>> };
+
+export function ClassChips({
+  access,
+  selected,
+  onSelect,
+  extra,
+}: {
+  access: ClassAccess;
+  selected: AssetClassId;
+  onSelect: (id: AssetClassId) => void;
+  extra?: { label: string }[];
+}) {
   return (
     <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Класс бумаг">
-      {[...ASSET_CLASSES, ...(extra ?? []).map((e) => ({ id: e.label, label: e.label, enabled: false }))].map((c) => (
+      {ASSET_CLASSES.map((c) => {
+        const open = access.unlocked.includes(c.id);
+        const lesson = access.lessonFor[c.id];
+        return (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={selected === c.id}
+            disabled={!open}
+            title={open ? undefined : lesson ? `Откроется после урока «${lesson}»` : "Скоро"}
+            onClick={() => onSelect(c.id)}
+            className={cn(
+              "flex h-9 flex-none items-center gap-1 rounded-[18px] px-3.5 text-sm font-medium whitespace-nowrap",
+              selected === c.id ? "bg-ink text-white" : open ? "bg-white text-ink" : "bg-white text-t3",
+            )}
+          >
+            {!open && <IconLock size={14} />}
+            {c.label}
+          </button>
+        );
+      })}
+      {(extra ?? []).map((e) => (
         <button
-          key={c.id}
+          key={e.label}
           type="button"
-          aria-pressed={c.enabled}
-          disabled={!c.enabled}
-          title={c.enabled ? undefined : "Скоро"}
-          className={cn(
-            "h-9 flex-none rounded-[18px] px-3.5 text-sm font-medium whitespace-nowrap",
-            c.enabled ? "bg-ink text-white" : "bg-white text-t3",
-          )}
+          disabled
+          title="Скоро"
+          className="h-9 flex-none rounded-[18px] bg-white px-3.5 text-sm font-medium whitespace-nowrap text-t3"
         >
-          {c.label}
+          {e.label}
         </button>
       ))}
     </div>

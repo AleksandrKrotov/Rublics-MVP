@@ -3,6 +3,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { achievements } from "./seed/achievements";
 import { instruments } from "./seed/instruments";
+import { seedLearning } from "./seed/learning";
+import { seedNews } from "./seed/news";
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -20,7 +22,13 @@ async function main() {
     await db.instrument.upsert({ where: { secid: i.secid }, create: data, update: data });
   }
 
-  console.log(`seed: ${achievements.length} достижений, ${instruments.length} инструментов`);
+  const learning = await seedLearning(db);
+  const news = await seedNews(db);
+
+  console.log(
+    `seed: ${achievements.length} достижений, ${instruments.length} инструментов, ` +
+      `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}`,
+  );
 }
 
 main()

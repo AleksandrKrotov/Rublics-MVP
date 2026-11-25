@@ -7,30 +7,10 @@ import type { Db } from "@/lib/db-client";
 import { addDays, dayKeyToDbDate, mskDayStart, mskWeekStart } from "@/lib/market/time";
 import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 import { dayReturn, drawdowns } from "@/lib/portfolio/returns";
+import { portfolioStateAt } from "@/lib/portfolio/state";
 
 const D = (v: string | number | Prisma.Decimal) => new Prisma.Decimal(v.toString());
 const ZERO = D(0);
-
-/**
- * Цена бумаги на конец дня: закрытие дневной свечи; нет свечи — последняя котировка;
- * нет и её — цена последней сделки игрока (лучше, чем ноль).
- */
-async function closingPrices(db: Db, dayEnd: Date) {
-  const instruments = await db.instrument.findMany({
-    select: { id: true, sector: true, quote: { select: { last: true } } },
-  });
-  const prices = new Map<string, { price: Prisma.Decimal | null; sector: string | null }>();
-  for (const inst of instruments) {
-    const bar = await db.priceBar.findFirst({
-      where: { instrumentId: inst.id, interval: "D1", ts: { lt: dayEnd } },
-      orderBy: { ts: "desc" },
-      select: { close: true },
-    });
-    const candidate = bar?.close ?? inst.quote?.last ?? null;
-    prices.set(inst.id, { price: candidate && candidate.gt(0) ? candidate : null, sector: inst.sector });
-  }
-  return prices;
-}
 
 /**
  * Снимки за день dayKey (МСК) для всех портфелей, открытых до конца дня, у которых его ещё нет.
@@ -47,47 +27,20 @@ export async function createDailySnapshots(db: Db, dayKey: string) {
   });
   if (portfolios.length === 0) return 0;
 
-  const prices = await closingPrices(db, dayEnd);
   const weekStart = dayKeyToDbDate(mskWeekStart(dayKey));
   let created = 0;
 
   for (const p of portfolios) {
-    // ── Кэш на конец дня: сумма журнала рубликов до конца дня ──
-    const cash =
-      (
-        await db.ledgerEntry.aggregate({
-          where: { portfolioId: p.id, currency: "RUBLIK", createdAt: { lt: dayEnd } },
-          _sum: { amount: true },
-        })
-      )._sum.amount ?? ZERO;
-
-    // ── Бумаги на конец дня: сумма сделок до конца дня ──
-    const trades = await db.trade.findMany({
-      where: { portfolioId: p.id, executedAt: { lt: dayEnd } },
-      orderBy: { executedAt: "asc" },
-      select: { instrumentId: true, side: true, quantity: true, price: true },
-    });
-    const holdings = new Map<string, { qty: number; lastPrice: Prisma.Decimal }>();
-    for (const t of trades) {
-      const h = holdings.get(t.instrumentId) ?? { qty: 0, lastPrice: t.price };
-      h.qty += t.side === "BUY" ? t.quantity : -t.quantity;
-      h.lastPrice = t.price;
-      holdings.set(t.instrumentId, h);
-    }
-
-    let positionsValue = ZERO;
+    // ── Состояние на конец дня: журнал рубликов и сделки до конца дня (state.ts) ──
+    const state = await portfolioStateAt(db, p.id, dayEnd);
+    const { cash, positionsValue } = state;
     let maxValue = ZERO;
-    let positionsCount = 0;
     const sectors = new Set<string>();
-    for (const [instrumentId, h] of holdings) {
-      if (h.qty <= 0) continue;
-      const info = prices.get(instrumentId);
-      const value = (info?.price ?? h.lastPrice).mul(h.qty);
-      positionsValue = positionsValue.plus(value);
-      if (value.gt(maxValue)) maxValue = value;
-      positionsCount++;
-      if (info?.sector) sectors.add(info.sector);
+    for (const h of state.holdings) {
+      if (h.value.gt(maxValue)) maxValue = h.value;
+      if (h.sector) sectors.add(h.sector);
     }
+    const positionsCount = state.holdings.length;
     const totalValue = cash.plus(positionsValue);
 
     // ── Доходность дня ──

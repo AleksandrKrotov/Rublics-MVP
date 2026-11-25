@@ -3,13 +3,14 @@ import Link from "next/link";
 import { IconSearch } from "@/components/icons";
 import { SecuritiesList } from "@/components/market/securities-list";
 import { roundButton, ScreenHeader } from "@/components/market/ui";
+import { getAssetClassAccess } from "@/lib/learning/service";
 import { getStockList } from "@/lib/market/queries";
 import { requireReadyPlayer } from "@/lib/player";
 
 async function Favorites() {
   const user = await requireReadyPlayer();
-  const items = await getStockList(user.id);
-  return <SecuritiesList items={items} mode="favorites" />;
+  const [items, access] = await Promise.all([getStockList(user.id), getAssetClassAccess(user.id)]);
+  return <SecuritiesList items={items} mode="favorites" access={access} />;
 }
 
 /** «5 · Избранное». */

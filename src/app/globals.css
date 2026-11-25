@@ -193,6 +193,10 @@
   opacity: 0;
   animation: splash-caption 8s linear infinite;
 }
+/* До первого кадра анимации (WebKit применяет её не сразу) видна первая надпись, а не пустота */
+.splash-caption:first-child {
+  opacity: 1;
+}
 
 @keyframes splash-draw {
   0% { stroke-dashoffset: 1; }
@@ -220,4 +224,29 @@
   .splash-arrow { animation: none; opacity: 1; }
   .splash-caption { animation: none; opacity: 0; visibility: hidden; }
   .splash-caption:first-child { opacity: 1; visibility: visible; }
+}
+
+/*
+ * Полоска прогресса сторис (src/components/news/story-viewer.tsx): конец анимации — автопереход.
+ * «Уменьшить движение» — полоска сразу полная и без анимации, поэтому автоперехода нет (листают тапом).
+ */
+.story-fill {
+  width: 0;
+  animation-name: story-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes story-fill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-fill {
+    animation: none;
+    width: 100%;
+  }
 }

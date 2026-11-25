@@ -91,3 +91,31 @@ export const IconProfile = make(
     <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" />
   </>,
 );
+
+// Обучение (в стиле иконок макетов)
+export const IconFlame = make(<path d="M12 21c-3.9 0-7-2.8-7-6.6 0-3.1 2-5.2 3.6-7 .4 1.8 1.4 3 2.6 3.6C11 7.4 12.4 4.6 14.8 3c-.3 2.6.6 4.6 2.2 6.4 1.2 1.4 2 3 2 5 0 3.8-3.1 6.6-7 6.6z" />);
+export const IconSnow = make(<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5" />);
+export const IconLock = make(
+  <>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 018 0v3" />
+  </>,
+);
+export const IconCheck = make(<path d="M5 12.5l4.5 4.5L19 7.5" />);
+export const IconTrophy = make(
+  <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3" />,
+);
+export const IconBolt = make(<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z" />);
+export const IconTimer = make(
+  <>
+    <circle cx="12" cy="13" r="8" />
+    <path d="M12 9v4l2.5 2.5M9.5 2.5h5" />
+  </>,
+);
+export const IconMedal = make(
+  <>
+    <circle cx="12" cy="15" r="6" />
+    <path d="M8.5 9.5L6 3h4l2 4 2-4h4l-2.5 6.5" />
+  </>,
+);
+export const IconClose = make(<path d="M6 6l12 12M18 6L6 18" />);

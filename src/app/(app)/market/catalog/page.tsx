@@ -1,14 +1,15 @@
 import { Suspense } from "react";
 import { SecuritiesList } from "@/components/market/securities-list";
 import { ScreenHeader } from "@/components/market/ui";
+import { getAssetClassAccess } from "@/lib/learning/service";
 import { getStockList } from "@/lib/market/queries";
 import { requireReadyPlayer } from "@/lib/player";
 
 async function Catalog({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const user = await requireReadyPlayer();
-  const [items, { q }] = await Promise.all([getStockList(user.id), searchParams]);
+  const [items, access, { q }] = await Promise.all([getStockList(user.id), getAssetClassAccess(user.id), searchParams]);
   const query = (Array.isArray(q) ? q[0] : q)?.slice(0, 40) ?? "";
-  return <SecuritiesList items={items} mode="catalog" initialQuery={query} />;
+  return <SecuritiesList items={items} mode="catalog" access={access} initialQuery={query} />;
 }
 
 /** Каталог: все доступные бумаги, поиск и классы — в стиле макета «5 · Избранное». */

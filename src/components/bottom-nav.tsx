@@ -21,11 +21,11 @@ function isActive(pathname: string, href: string) {
 }
 
 /**
- * На вложенных экранах Портфеля (бумага, каталог, операции…) меню нет — как в макетах:
- * там своя кнопка «Назад», а на экране бумаги внизу «Купить / Продать».
+ * На вложенных экранах Портфеля (бумага, каталог, операции…) и Обучения (урок, тест, экзамен), а также в сторис и новостях меню нет —
+ * как в макетах: там своя кнопка «Назад», на экране бумаги внизу «Купить / Продать».
  */
 export function hidesBottomNav(pathname: string) {
-  return pathname.startsWith("/market/");
+  return pathname.startsWith("/market/") || pathname.startsWith("/learn/") || pathname.startsWith("/news/");
 }
 
 export function BottomNav() {

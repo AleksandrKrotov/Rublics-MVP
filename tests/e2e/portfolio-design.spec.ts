@@ -51,7 +51,8 @@ test.describe.serial("экраны Портфеля", () => {
     await expect(page.getByRole("button", { name: "За день" })).toHaveAttribute("aria-pressed", "true");
 
     await page.goto("/market/analytics");
-    await expect(page.getByText("Скоро")).toBeVisible();
+    await expect(page.getByTestId("analytics-income")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Структура портфеля" })).toBeVisible();
 
     // Старый адрес портфеля ведёт на новый
     await page.goto("/market/portfolio");
@@ -109,7 +110,7 @@ test.describe.serial("экраны Портфеля", () => {
     await expect(page.getByText("20.07.2026")).toHaveCount(0);
 
     await tabs.getByRole("link", { name: "Новости" }).click();
-    await expect(page.getByText("Новостей пока нет")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Дивидендный сезон/ })).toBeVisible();
     await player.context.close();
   });
 

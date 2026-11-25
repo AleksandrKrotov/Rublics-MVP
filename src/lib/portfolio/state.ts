@@ -1,0 +1,88 @@
+// Состав и стоимость портфеля на момент `at` — только по событиям до него (журнал рубликов, сделки).
+// Общая основа ночного снимка (snapshot.ts) и Аналитики (analytics.ts): числа не расходятся.
+
+import { Prisma } from "@/generated/prisma/client";
+import type { InstrumentType } from "@/generated/prisma/enums";
+import type { Db } from "@/lib/db-client";
+
+const ZERO = new Prisma.Decimal(0);
+
+export type HoldingState = {
+  instrumentId: string;
+  secid: string;
+  name: string;
+  type: InstrumentType;
+  sector: string | null;
+  currency: string;
+  qty: number;
+  price: Prisma.Decimal;
+  value: Prisma.Decimal;
+};
+
+export type PortfolioState = {
+  cash: Prisma.Decimal;
+  holdings: HoldingState[];
+  positionsValue: Prisma.Decimal;
+  total: Prisma.Decimal;
+};
+
+/**
+ * Цена бумаги на момент `at`: закрытие последней дневной свечи до него; нет свечи — последняя котировка;
+ * нет и её — цена последней сделки игрока (лучше, чем ноль).
+ */
+export async function closingPrice(db: Db, instrumentId: string, at: Date): Promise<Prisma.Decimal | null> {
+  const bar = await db.priceBar.findFirst({
+    where: { instrumentId, interval: "D1", ts: { lt: at } },
+    orderBy: { ts: "desc" },
+    select: { close: true },
+  });
+  if (bar && bar.close.gt(0)) return bar.close;
+  const quote = await db.quote.findUnique({ where: { instrumentId }, select: { last: true } });
+  return quote?.last && quote.last.gt(0) ? quote.last : null;
+}
+
+/** Количество бумаг по сделкам (до `at`, если задан): instrumentId → штук и цена последней сделки. */
+export function holdingsFromTrades(trades: { instrumentId: string; side: "BUY" | "SELL"; quantity: number; price: Prisma.Decimal }[]) {
+  const holdings = new Map<string, { qty: number; lastPrice: Prisma.Decimal }>();
+  for (const t of trades) {
+    const h = holdings.get(t.instrumentId) ?? { qty: 0, lastPrice: t.price };
+    h.qty += t.side === "BUY" ? t.quantity : -t.quantity;
+    h.lastPrice = t.price;
+    holdings.set(t.instrumentId, h);
+  }
+  return holdings;
+}
+
+export async function portfolioStateAt(db: Db, portfolioId: string, at: Date): Promise<PortfolioState> {
+  const cash =
+    (
+      await db.ledgerEntry.aggregate({
+        where: { portfolioId, currency: "RUBLIK", createdAt: { lt: at } },
+        _sum: { amount: true },
+      })
+    )._sum.amount ?? ZERO;
+
+  const trades = await db.trade.findMany({
+    where: { portfolioId, executedAt: { lt: at } },
+    orderBy: { executedAt: "asc" },
+    select: { instrumentId: true, side: true, quantity: true, price: true },
+  });
+  const raw = [...holdingsFromTrades(trades)].filter(([, h]) => h.qty > 0);
+  const instruments = await db.instrument.findMany({
+    where: { id: { in: raw.map(([id]) => id) } },
+    select: { id: true, secid: true, name: true, type: true, sector: true, currency: true },
+  });
+  const byId = new Map(instruments.map((i) => [i.id, i]));
+
+  const holdings: HoldingState[] = [];
+  let positionsValue = ZERO;
+  for (const [instrumentId, h] of raw) {
+    const inst = byId.get(instrumentId);
+    if (!inst) continue;
+    const price = (await closingPrice(db, instrumentId, at)) ?? h.lastPrice;
+    const value = price.mul(h.qty);
+    positionsValue = positionsValue.plus(value);
+    holdings.push({ instrumentId, secid: inst.secid, name: inst.name, type: inst.type, sector: inst.sector, currency: inst.currency, qty: h.qty, price, value });
+  }
+  return { cash, holdings, positionsValue, total: cash.plus(positionsValue) };
+}

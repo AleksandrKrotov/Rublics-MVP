@@ -64,11 +64,11 @@ function quoteDto(q: {
 }
 export type QuoteDto = ReturnType<typeof quoteDto>;
 
-/** Акции для списка биржи. userId — только из сессии. */
+/** Бумаги для Каталога и Избранного (все классы; какие показать — решает открытый класс). userId — только из сессии. */
 export async function getStockList(userId: string) {
   const [instruments, favorites] = await Promise.all([
     db.instrument.findMany({
-      where: { type: "STOCK", isActive: true },
+      where: { isActive: true },
       orderBy: { shortName: "asc" },
       include: { quote: true },
     }),
@@ -77,6 +77,7 @@ export async function getStockList(userId: string) {
   const fav = new Set(favorites.map((f) => f.instrumentId));
   return instruments.map((i) => ({
     secid: i.secid,
+    type: i.type,
     name: i.name,
     shortName: i.shortName,
     sector: i.sector,

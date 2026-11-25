@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { IconSearch, IconSortAsc, IconSortDesc, IconStar } from "@/components/icons";
-import { ClassChips, EmptyCard, ListCard, SecurityRow, toneClass } from "@/components/market/ui";
+import { ASSET_CLASSES, ClassChips, EmptyCard, ListCard, SecurityRow, toneClass, type AssetClassId, type ClassAccess } from "@/components/market/ui";
 import { formatPct1, formatRub, plural } from "@/lib/format";
 import type { StockListItem } from "@/lib/market/queries";
 import { cn } from "@/lib/utils";
@@ -30,12 +30,17 @@ function listPrice(v: number) {
 export function SecuritiesList({
   items,
   mode,
+  access,
   initialQuery = "",
 }: {
   items: StockListItem[];
   mode: "catalog" | "favorites";
+  /** Открытые игроку классы бумаг (акции — всегда). */
+  access: ClassAccess;
   initialQuery?: string;
 }) {
+  const [cls, setCls] = useState<AssetClassId>("STOCK");
+  const klass = ASSET_CLASSES.find((c) => c.id === cls)!;
   const [query, setQuery] = useState(initialQuery);
   const [key, setKey] = useState<SortKey>(mode === "favorites" ? "price" : "name");
   const [desc, setDesc] = useState(true);
@@ -44,11 +49,12 @@ export function SecuritiesList({
     const q = query.trim().toLowerCase();
     const list = items.filter(
       (i) =>
+        (klass.types as readonly string[]).includes(i.type) &&
         (mode === "catalog" || i.favorite) &&
         (!q || i.secid.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.shortName.toLowerCase().includes(q)),
     );
     return sortSecurities(list, key, desc);
-  }, [items, query, mode, key, desc]);
+  }, [items, query, mode, key, desc, klass]);
 
   const pick = (k: SortKey) => setKey((cur) => (cur === k && mode === "catalog" ? "name" : k));
 
@@ -69,11 +75,16 @@ export function SecuritiesList({
         </label>
       )}
 
-      <ClassChips extra={mode === "favorites" ? [{ label: "Группы" }] : undefined} />
+      <ClassChips
+        access={access}
+        selected={cls}
+        onSelect={setCls}
+        extra={mode === "favorites" ? [{ label: "Группы" }] : undefined}
+      />
 
       <div className="flex items-center justify-between gap-2 px-1">
         <span className="text-[15px] font-semibold">
-          {shown.length} {plural(shown.length, ["акция", "акции", "акций"])}
+          {shown.length} {plural(shown.length, [...klass.forms])}
         </span>
         <div className="flex items-center gap-1.5" role="group" aria-label="Сортировка">
           {(
@@ -108,7 +119,9 @@ export function SecuritiesList({
       </div>
 
       {shown.length === 0 ? (
-        mode === "favorites" && !query ? (
+        cls !== "STOCK" && !items.some((i) => (klass.types as readonly string[]).includes(i.type)) ? (
+          <EmptyCard title={`${klass.label} открыты`} text="Бумаги этого класса скоро появятся в каталоге" />
+        ) : mode === "favorites" && !query ? (
           <EmptyCard title="В избранном пусто" text="Отмечай бумаги звёздочкой на их странице">
             <Link href="/market/catalog" className="mx-auto mt-2 text-[15px] font-semibold text-brand">
               Открыть каталог

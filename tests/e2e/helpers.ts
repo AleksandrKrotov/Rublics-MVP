@@ -73,8 +73,15 @@ export async function apiPlayer(
   const context = await browser.newContext({ ...device, baseURL: BASE, extraHTTPHeaders: { Origin: BASE } });
   const request = context.request;
   const email = uniqueEmail(tag);
-  const send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
-  expect(send.ok()).toBeTruthy();
+  // Лимит Better Auth по IP (auth.ipRateLimit) — настоящая защита; весь прогон идёт с одного IP,
+  // поэтому при 429 ждём окно и повторяем, а не ослабляем лимит
+  let send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+  for (let i = 0; send.status() === 429 && i < 3; i++) {
+    const wait = Number(send.headers()["x-retry-after"] ?? send.headers()["retry-after"] ?? 30);
+    await new Promise((r) => setTimeout(r, (Math.min(Math.max(wait, 1), 65) + 1) * 1000));
+    send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+  }
+  expect(send.ok(), `код входа: ${send.status()}`).toBeTruthy();
   const signIn = await request.post("/api/auth/sign-in/email-otp", { data: { email, otp: await loginCode(email) } });
   expect(signIn.ok()).toBeTruthy();
   if (consent) {

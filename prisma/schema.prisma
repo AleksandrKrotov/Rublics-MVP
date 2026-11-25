@@ -281,6 +281,7 @@ model User {
   ledger            LedgerEntry[]
   favorites         Favorite[]
   unlocks           AssetClassUnlock[]
+  newsViews         NewsView[]
   lessonProgress    LessonProgress[]
   testAttempts      TestAttempt[]
   challengeAttempts ChallengeAttempt[]
@@ -580,18 +581,36 @@ model InstrumentPayout {
   @@map("instrument_payouts")
 }
 
+// Новости-сторис: контент — файлы src/content/news (seed → БД по slug)
 model NewsArticle {
   id          String           @id @default(cuid())
+  slug        String           @unique
   title       String
-  summary     String
-  body        String // markdown
+  summary     String // текст сторис
+  body        String? // полный текст (markdown); нет — короткая новость
+  label       String? // плашка: «Эксперт объясняет»
+  color       String? // фон сторис: violet | black
   image       String?
   publishedAt DateTime
+  isActive    Boolean          @default(true)
   createdAt   DateTime         @default(now())
   instruments NewsInstrument[]
+  views       NewsView[]
 
   @@index([publishedAt])
   @@map("news_articles")
+}
+
+// Игрок посмотрел сторис (кружок на Главной становится серым)
+model NewsView {
+  userId   String
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newsId   String
+  news     NewsArticle @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  viewedAt DateTime    @default(now())
+
+  @@id([userId, newsId])
+  @@map("news_views")
 }
 
 model NewsInstrument {
@@ -738,6 +757,9 @@ model LearningBlock {
   slug      String     @unique
   order     Int
   title     String
+  subtitle  String?
+  hasExam   Boolean    @default(false)
+  isActive  Boolean    @default(true) // убран из контента — скрыт, прогресс игроков сохраняется
   lessons   Lesson[]
   questions Question[] // вопросы экзамена блока
 
@@ -751,7 +773,9 @@ model Lesson {
   slug              String           @unique
   order             Int
   title             String
-  body              String // markdown
+  body              String // markdown (src/content/learning/lessons/<slug>.md)
+  minutes           Int?
+  isActive          Boolean          @default(true)
   unlocksAssetClass InstrumentType?
   unlockMessage     String?
   questions         Question[]
@@ -814,10 +838,15 @@ model TestAttempt {
   correct        Int
   total          Int
   isFirstAttempt Boolean
-  answers        Json // [{questionId, optionId, correct}]
+  answers        Json        @default("[]") // [{questionId, optionId, correct}] — ответ фиксируется с первого раза
+  xpAwarded      Int         @default(0)
+  finishedAt     DateTime? // итог посчитан сервером
+  result         Json? // итог для экрана (XP, открытый класс, уровень) — повторный запрос получает его же
   createdAt      DateTime    @default(now())
 
   @@index([userId, createdAt])
+  @@index([userId, lessonId])
+  @@index([userId, blockId])
   @@map("test_attempts")
 }
 

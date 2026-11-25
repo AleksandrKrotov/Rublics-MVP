@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    {
+      "slug": "basics",
+      "title": "Основы инвестиций",
+      "subtitle": "Что такое биржа, акции и откуда берётся доход",
+      "exam": true,
+      "lessons": [
+        "what-is-exchange",
+        "what-is-stock",
+        "where-income-comes-from",
+        "risk-and-diversification"
+      ]
+    }
+  ]
+}
