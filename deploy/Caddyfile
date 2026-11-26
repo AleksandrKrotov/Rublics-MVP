@@ -1,0 +1,27 @@
+{
+	# Сертификаты Let's Encrypt выпускаются и продлеваются автоматически.
+	# Открыт только 443/tcp, поэтому HTTP/3 (UDP) не включаем.
+	servers {
+		protocols h1 h2
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# trusted_proxies не задаём: Caddy перезаписывает X-Forwarded-For реальным IP клиента,
+	# на этом держатся лимиты Better Auth по IP.
+	reverse_proxy app:3000
+}

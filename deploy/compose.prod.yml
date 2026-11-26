@@ -1,0 +1,114 @@
+# Продакшен Рубликс. Запускать через скрипты deploy/ (они передают --env-file /opt/rublics/.env):
+#   docker compose --env-file /opt/rublics/.env -f deploy/compose.prod.yml ...
+# Пути относительно этого файла (deploy/).
+name: rublics
+
+x-build: &build
+  context: ..
+  args:
+    # 4 ГБ RAM на сервере: ограничиваем память сборки Next.js
+    NODE_OPTIONS: --max-old-space-size=1536
+
+x-db-url: &db-url postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+
+# Тестовые флаги — явно пустые, даже если случайно окажутся в .env
+x-no-test-flags: &no-test-flags
+  LOG_LOGIN_CODES: ""
+  E2E_TEST_HOOKS: ""
+  DEV_UNLOCK_BONDS: ""
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Порт наружу не публикуется: база доступна только контейнерам этой сети
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Миграции и seed справочников (достижения, бумаги, обучение, новости) — и завершается
+  migrate:
+    build:
+      <<: *build
+      target: migrate
+    image: rublics-migrate:latest
+    environment:
+      DATABASE_URL: *db-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Котировки MOEX ISS, заявки, выплаты, ночной снимок. Ровно один экземпляр.
+  worker:
+    build:
+      <<: *build
+      target: worker
+    image: rublics-worker:latest
+    restart: unless-stopped
+    environment:
+      <<: *no-test-flags
+      DATABASE_URL: *db-url
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  app:
+    build:
+      <<: *build
+      target: runner
+    image: rublics-app:latest
+    restart: unless-stopped
+    env_file: ${RUBLICS_ENV_FILE:-/opt/rublics/.env}
+    environment:
+      <<: *no-test-flags
+      DATABASE_URL: *db-url
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+  # Служебные команды (не запускается сам): проверки ISS и почты из deploy/check.sh.
+  # Тот же образ, что у worker; получает SMTP-ключ из .env, worker — нет.
+  tools:
+    image: rublics-worker:latest
+    pull_policy: never
+    profiles: ["tools"]
+    env_file: ${RUBLICS_ENV_FILE:-/opt/rublics/.env}
+    environment:
+      <<: *no-test-flags
+      DATABASE_URL: *db-url
+    restart: "no"
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
