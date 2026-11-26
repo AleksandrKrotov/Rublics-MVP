@@ -108,3 +108,38 @@ export function devBondsUnlocked(env: Env = process.env): boolean {
   const check = checkDevUnlockBonds(env);
   return check.enabled && check.ok;
 }
+
+export type SmtpCheck = { mode: "smtp" } | { mode: "local" } | { mode: "error"; error: string };
+
+/**
+ * Почта для кодов входа (Yandex Cloud Postbox, src/lib/mail/smtp.ts).
+ * - SMTP_USER и SMTP_PASSWORD заданы — письма уходят через SMTP;
+ * - задана только одна из переменных — ошибка конфигурации;
+ * - не заданы: локально (DOMAIN / BETTER_AUTH_URL — localhost; в `pnpm dev` они могут быть не заданы) —
+ *   как раньше: код в консоли dev-сервера или в логах с LOG_LOGIN_CODES=true;
+ *   не на localhost — сервер не стартует: войти никто не сможет.
+ */
+export function checkSmtp(env: Env = process.env): SmtpCheck {
+  const user = env.SMTP_USER?.trim();
+  const pass = env.SMTP_PASSWORD?.trim();
+  if (user && pass) return { mode: "smtp" };
+  if (user || pass) {
+    return {
+      mode: "error",
+      error: `SMTP настроен не полностью: задайте и SMTP_USER, и SMTP_PASSWORD (сейчас нет ${user ? "SMTP_PASSWORD" : "SMTP_USER"}).`,
+    };
+  }
+
+  // В `pnpm dev` DOMAIN обычно не задан (он нужен только Caddy) — это не повод считать запуск серверным
+  const dev = env.NODE_ENV !== "production";
+  const problems = nonLocalProblems(env).filter((p) => !(dev && p === "DOMAIN не задан"));
+  if (problems.length === 0) return { mode: "local" };
+  return {
+    mode: "error",
+    error: [
+      "SMTP не настроен: коды входа некуда отправлять, войти никто не сможет.",
+      `Причина: SMTP_USER и SMTP_PASSWORD пустые, а адрес не локальный (${problems.join("; ")}).`,
+      "Задайте SMTP_USER (идентификатор API-ключа Postbox) и SMTP_PASSWORD (секретная часть ключа) в .env.",
+    ].join("\n"),
+  };
+}

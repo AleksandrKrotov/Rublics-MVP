@@ -1164,3 +1164,15 @@ model OtpCooldown {
 
   @@map("otp_cooldowns")
 }
+
+/// Счётчики отправки кодов входа: фиксированные окна по почте и IP (src/lib/otp-send-limit.ts)
+model OtpSendCounter {
+  key         String   // "email:<почта>:<окно, сек>" или "ip:<адрес>:<окно, сек>"
+  windowStart DateTime
+  count       Int
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
+  @@map("otp_send_counters")
+}

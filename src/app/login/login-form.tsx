@@ -21,7 +21,8 @@ const ERROR_TEXT: Record<string, string> = {
 
 function errorText(error: { code?: string; message?: string; status?: number } | null) {
   if (!error) return "Что-то пошло не так. Попробуй ещё раз.";
-  if (error.code === "RESEND_COOLDOWN" && error.message) return error.message;
+  // Тексты лимитов — с сервера: одинаковые для любой почты, не выдают, есть ли аккаунт
+  if ((error.code === "RESEND_COOLDOWN" || error.code === "SEND_LIMIT") && error.message) return error.message;
   if (error.code && ERROR_TEXT[error.code]) return ERROR_TEXT[error.code];
   if (error.status === 429) return "Слишком много запросов. Подожди минуту.";
   return "Что-то пошло не так. Попробуй ещё раз.";
@@ -43,13 +44,14 @@ export function LoginForm() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  // Пауза перед повторной отправкой: без обратного отсчёта, кнопка просто недоступна
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000);
+    if (cooldownSeconds <= 0) return;
+    const timer = setTimeout(() => setCooldownSeconds(0), cooldownSeconds * 1000);
     return () => clearTimeout(timer);
-  }, [cooldown]);
+  }, [cooldownSeconds]);
 
   async function sendCode() {
     setPending(true);
@@ -62,12 +64,12 @@ export function LoginForm() {
     if (error) {
       setError(errorText(error));
       const retryAfter = (error as { retryAfter?: number }).retryAfter;
-      if (error.code === "RESEND_COOLDOWN" && retryAfter) setCooldown(retryAfter);
+      if (error.code === "RESEND_COOLDOWN" && retryAfter) setCooldownSeconds(retryAfter);
       return;
     }
     setStep("code");
     setCode("");
-    setCooldown(authConfig.otpResendCooldownSeconds);
+    setCooldownSeconds(authConfig.otpResendCooldownSeconds);
   }
 
   async function verify(otp: string) {
@@ -129,6 +131,7 @@ export function LoginForm() {
         <p className="text-sm text-muted-foreground">
           Отправили на <span className="font-medium text-foreground">{email.trim()}</span>
         </p>
+        <p className="text-sm text-muted-foreground">Письма нет? Проверьте папку „Спам“.</p>
       </div>
 
       <InputOTP
@@ -161,11 +164,14 @@ export function LoginForm() {
         <Button
           variant="outline"
           className="h-11"
-          disabled={pending || cooldown > 0}
+          disabled={pending || cooldownSeconds > 0}
           onClick={() => void sendCode()}
         >
-          {cooldown > 0 ? `Отправить код ещё раз через ${cooldown} сек.` : "Отправить код ещё раз"}
+          Отправить ещё раз
         </Button>
+        {cooldownSeconds > 0 && (
+          <p className="text-center text-sm text-muted-foreground">Можно запросить новый код через минуту</p>
+        )}
         <Button
           variant="ghost"
           className="h-11"

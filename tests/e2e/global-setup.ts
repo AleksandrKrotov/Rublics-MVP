@@ -22,4 +22,6 @@ export default async function globalSetup() {
     throw new Error("Котировки устарели: проверь worker (docker compose logs worker) и доступ к iss.moex.com");
   }
   sql(`delete from app_state where key = 'e2e_market_override'`);
+  // Прогон идёт с одного IP: счётчики отправки кодов прошлых прогонов не должны мешать
+  sql(`delete from otp_send_counters`);
 }

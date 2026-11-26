@@ -1,59 +1,41 @@
 import "server-only";
-import nodemailer, { type Transporter } from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { auth as authConfig } from "@/config/economy";
-import { checkLoginCodeLogging } from "@/lib/login-code-logging";
-
-function smtpConfigured() {
-  return Boolean(process.env.SMTP_HOST);
-}
+import { checkLoginCodeLogging, checkSmtp } from "@/lib/login-code-logging";
+import { loginCodeEmail } from "@/lib/mail/login-code-email";
+import { createSmtpTransport, SMTP, smtpErrorSummary } from "@/lib/mail/smtp";
 
 let transport: Transporter | undefined;
 
-function getTransport() {
-  if (!transport) {
-    const port = Number(process.env.SMTP_PORT || 465);
-    transport = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port,
-      secure: port === 465,
-      auth: process.env.SMTP_USER
-        ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
-        : undefined,
-    });
-  }
-  return transport;
-}
-
 /**
- * Письмо с кодом входа. Пока SMTP не настроен, в режиме разработки
- * код печатается в консоль сервера; в продакшен-сборке — только с явным
- * LOG_LOGIN_CODES=true и локальным DOMAIN (локальная проверка Docker-образа).
- * Нелокальный DOMAIN с этим флагом сервер не запустит (src/instrumentation.ts);
- * здесь та же проверка повторяется на всякий случай.
+ * Письмо с кодом входа через Yandex Cloud Postbox (src/lib/mail/smtp.ts).
+ * С LOG_LOGIN_CODES=true на localhost код печатается в лог вместо письма (даже если SMTP задан).
+ * Без SMTP (только локально — иначе сервер не стартует, src/instrumentation.ts) в `pnpm dev`
+ * код печатается в консоль. Больше нигде ни почта, ни код в логи не попадают.
  */
 export async function sendLoginCode(email: string, code: string) {
-  const minutes = Math.round(authConfig.otpTtlSeconds / 60);
+  const smtp = checkSmtp();
+  const flag = checkLoginCodeLogging();
+  // LOG_LOGIN_CODES на localhost важнее SMTP: локальный стек и e2e берут код из логов
+  // и не шлют настоящих писем на тестовые адреса
+  const logOnly = flag.enabled && flag.ok;
 
-  if (!smtpConfigured()) {
-    const flag = checkLoginCodeLogging();
-    const logAllowed =
-      process.env.NODE_ENV !== "production" || (flag.enabled && flag.ok);
+  if (smtp.mode !== "smtp" || logOnly) {
+    const logAllowed = logOnly || (smtp.mode === "local" && process.env.NODE_ENV !== "production");
     if (!logAllowed) {
-      throw new Error("SMTP не настроен: задайте SMTP_HOST и остальные SMTP_* в .env");
+      throw new Error("SMTP не настроен: задайте SMTP_USER и SMTP_PASSWORD в .env");
     }
+    const minutes = Math.round(authConfig.otpTtlSeconds / 60);
     console.info(`\n[DEV] Код входа для ${email}: ${code} (действует ${minutes} мин)\n`);
     return;
   }
 
-  await getTransport().sendMail({
-    from: process.env.SMTP_FROM,
-    to: email,
-    subject: `Код для входа в Рубликс: ${code}`,
-    text: [
-      `Твой код для входа в Рубликс: ${code}`,
-      "",
-      `Код действует ${minutes} минут.`,
-      "Если ты не запрашивал(а) код, просто не обращай внимания на это письмо.",
-    ].join("\n"),
-  });
+  const message = loginCodeEmail(code, authConfig.otpTtlSeconds);
+  transport ??= createSmtpTransport();
+  try {
+    await transport.sendMail({ from: SMTP.from, to: email, ...message });
+  } catch (error) {
+    // Ошибку nodemailer целиком не пробрасываем: в ней бывает адрес получателя
+    throw new Error(`SMTP: письмо с кодом не отправлено (${smtpErrorSummary(error)})`);
+  }
 }

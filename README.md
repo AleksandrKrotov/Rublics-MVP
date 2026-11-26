@@ -129,7 +129,7 @@ pnpm exec playwright install chromium webkit   # один раз
 - `DOMAIN=rublics.ru` — домен без схемы: Caddy сам получит сертификат Let's Encrypt (DNS домена должен смотреть на сервер, порты 80 и 443 открыты);
 - `BETTER_AUTH_URL=https://rublics.ru`;
 - `ACME_EMAIL` — почта для уведомлений о сертификате;
-- `SMTP_*` — российский SMTP для писем с кодом;
+- `SMTP_USER` и `SMTP_PASSWORD` — ключ Yandex Cloud Postbox для писем с кодом (идентификатор API-ключа и его секретная часть; сервер `postbox.cloud.yandex.net:587` со STARTTLS и отправитель `noreply@rublics.com` заданы в коде, домен должен быть подтверждён в Postbox). Без них не на localhost приложение не запустится и напишет причину в `docker compose logs app`. Проверить отправку — `pnpm mail:test you@example.ru` с теми же значениями в `.env`;
 - **`LOG_LOGIN_CODES`, `E2E_TEST_HOOKS` и `DEV_UNLOCK_BONDS` не ставить.** Защита: с любым из них приложение не запустится, если `DOMAIN` (или `BETTER_AUTH_URL`) — не localhost, и напишет причину в `docker compose logs app`;
 - надёжный `POSTGRES_PASSWORD` и свой `BETTER_AUTH_SECRET`.
 
@@ -147,6 +147,12 @@ pnpm dev                                  # http://localhost:3000
 
 Для `pnpm dev` в `.env.local` задай `BETTER_AUTH_URL=http://localhost:3000` (Next.js читает его поверх `.env`).
 Код входа без SMTP печатается в консоль `pnpm dev`. Сценарные тесты рассчитаны на Docker-стек.
+
+### Почта (Yandex Cloud Postbox)
+
+- `SMTP_USER`, `SMTP_PASSWORD` в `.env` — идентификатор и секретная часть API-ключа Postbox.
+- `pnpm mail:test you@example.ru` — отправить тестовое письмо с кодом (код ненастоящий). Скрипт сначала проверяет соединение и STARTTLS, затем вход.
+- Лимиты отправки кодов: пауза минута между письмами на одну почту, не больше 5 писем на почту в час и 10 в сутки, 100 с одного IP в час и 500 в сутки (`auth` в `src/config/economy.ts`).
 
 Перед коммитом: `pnpm lint && pnpm typecheck && pnpm test`.
 

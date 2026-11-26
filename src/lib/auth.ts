@@ -8,6 +8,7 @@ import { auth as authConfig } from "@/config/economy";
 import { db } from "@/lib/db";
 import { sendLoginCode } from "@/lib/mailer";
 import { clearOtpCooldown, reserveOtpSend } from "@/lib/otp-cooldown";
+import { clientIpFromHeaders, normalizeEmail, reserveOtpSendQuota } from "@/lib/otp-send-limit";
 import { generateUniquePublicId, initNewUser } from "@/lib/registration";
 
 const SEND_OTP_PATH = "/email-otp/send-verification-otp";
@@ -55,8 +56,17 @@ export const auth = betterAuth({
       if (!reservation.ok) {
         throw new APIError("TOO_MANY_REQUESTS", {
           code: "RESEND_COOLDOWN",
-          message: `Новый код можно запросить через ${reservation.waitSeconds} сек.`,
+          message: "Можно запросить новый код через минуту.",
           retryAfter: reservation.waitSeconds,
+        });
+      }
+      // Лимиты на час и сутки — по почте и по IP (auth.otpSendLimits). Текст одинаковый
+      // для любой почты: не выдаёт, есть ли аккаунт.
+      const ip = clientIpFromHeaders(ctx.request?.headers ?? ctx.headers);
+      if (!(await reserveOtpSendQuota(db, normalizeEmail(email), ip))) {
+        throw new APIError("TOO_MANY_REQUESTS", {
+          code: "SEND_LIMIT",
+          message: "Слишком много запросов кода. Попробуй позже.",
         });
       }
     }),
@@ -80,7 +90,8 @@ export const auth = betterAuth({
       async sendVerificationOTP({ email, otp }) {
         // Не ждём отправку, чтобы время ответа не выдавало, есть ли такой аккаунт
         void sendLoginCode(email, otp).catch((error) => {
-          console.error("Не удалось отправить код входа", error);
+          // Только текст ошибки: без почты и кода (mailer убирает из неё адрес)
+          console.error("Не удалось отправить код входа:", error instanceof Error ? error.message : "ошибка");
         });
       },
     }),

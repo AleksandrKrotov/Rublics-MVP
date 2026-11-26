@@ -1,4 +1,4 @@
-import { checkDevUnlockBonds, checkLoginCodeLogging, checkTestHooks } from "@/lib/login-code-logging";
+import { checkDevUnlockBonds, checkLoginCodeLogging, checkSmtp, checkTestHooks } from "@/lib/login-code-logging";
 
 /**
  * Вызывается один раз при старте сервера Next.js, до приёма запросов.
@@ -12,5 +12,11 @@ export function register() {
       console.error(`\n✖ Сервер не запущен.\n${check.error}\n`);
       process.exit(1);
     }
+  }
+
+  const smtp = checkSmtp();
+  if (smtp.mode === "error") {
+    console.error(`\n✖ Сервер не запущен.\n${smtp.error}\n`);
+    process.exit(1);
   }
 }

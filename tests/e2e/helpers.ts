@@ -77,6 +77,13 @@ export async function apiPlayer(
   // поэтому при 429 ждём окно и повторяем, а не ослабляем лимит
   let send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
   for (let i = 0; send.status() === 429 && i < 3; i++) {
+    // Лимит отправки кодов на IP за час (auth.otpSendLimits) — весь прогон идёт с одного адреса,
+    // а почта у каждого игрока своя: сбрасываем только счётчики IP и повторяем сразу
+    if ((await send.json().catch(() => null))?.code === "SEND_LIMIT") {
+      sql(`delete from otp_send_counters where key like 'ip:%'`);
+      send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+      continue;
+    }
     const wait = Number(send.headers()["x-retry-after"] ?? send.headers()["retry-after"] ?? 30);
     await new Promise((r) => setTimeout(r, (Math.min(Math.max(wait, 1), 65) + 1) * 1000));
     send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
