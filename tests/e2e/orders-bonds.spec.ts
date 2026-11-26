@@ -1,11 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { apiPlayer, BASE, cashOf, ledgerSumOf, order, quoteOf, randomUUID, setMarketOpen, sql, userIdOf } from "./helpers";
+import { apiPlayer, BASE, cashOf, ledgerSumOf, order, quoteOf, randomUUID, reservedOf, setMarketOpen, sql, userIdOf } from "./helpers";
 
 const BOND = "SU26238RMFS4";
-
-function reservedOf(email: string) {
-  return sql(`select p.reserved from portfolios p join users u on u.id = p."userId" where u.email = '${email}'`)[0];
-}
 
 /** Цена ниже текущей на 10% — лимитная покупка не исполнится сразу. */
 function belowMarket(secid: string) {
@@ -86,6 +82,9 @@ test.describe.serial("отложенные заявки и выплаты по �
     expect(placed.status()).toBe(201);
     const { orderId } = await placed.json();
     expect((await b.request.delete(`/api/orders/${orderId}`)).status()).toBe(404);
+    // Чужой запрос ничего не изменил: заявка активна, резерв на месте
+    expect(sql(`select status from orders where id = '${orderId}'`)[0]).toBe("NEW");
+    expect(Number(reservedOf(a.email))).toBeGreaterThan(0);
     const [d1, d2] = await Promise.all([a.request.delete(`/api/orders/${orderId}`), a.request.delete(`/api/orders/${orderId}`)]);
     expect([d1.status(), d2.status()]).toEqual([200, 200]);
     expect([(await d1.json()).changed, (await d2.json()).changed].sort()).toEqual([false, true]);

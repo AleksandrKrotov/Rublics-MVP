@@ -3,11 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Minus, Plus } from "lucide-react";
+import { CheckCircle2, Clock, Minus, Plus } from "lucide-react";
 import { market, orders } from "@/config/economy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { formatInt, formatMoney, formatPct, formatPrice, plural } from "@/lib/format";
+import { formatInt, formatMoney, formatOpensAtFull, formatPct, formatPrice, plural } from "@/lib/format";
 import { calcTrade, maxBuyLots } from "@/lib/trading/calc";
 import { buyReserve, orderDescription, PRICE_PROBLEM_TEXT, priceProblem, type PendingType } from "@/lib/trading/orders-math";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,12 @@ type Props = {
   positionQty: number;
   /** НКД на одну облигацию, ₽ (у акций null). */
   accruedPerUnit: string | null;
+  /** Идут торги. Нет — доступны только отложенные заявки (исполнятся после открытия). */
+  marketOpen: boolean;
+  /** Ближайшее открытие торгов по календарю биржи (ISO), если биржа закрыта. */
+  opensAt: string | null;
+  /** «Сейчас» сервера (ISO) — чтобы «сегодня / завтра» совпадали с расписанием. */
+  now: string;
 };
 
 type Result = {
@@ -63,6 +69,8 @@ const KIND_HINT: Record<Kind, string> = {
   TAKE_PROFIT: "Продаст по последней цене, когда цена вырастет до уровня или выше — зафиксирует доход.",
 };
 
+const PENDING_PRICE_NOTE = "Заявка исполнится по рыночной цене в момент срабатывания, она может отличаться от указанной.";
+
 const PRICE_RE = /^\d{1,12}([.,]\d{1,6})?$/;
 const lotsWord = (n: number) => plural(n, ["лот", "лота", "лотов"]);
 
@@ -84,7 +92,9 @@ export function TradeForm(props: Props) {
   const shares = (n: number) =>
     isBond ? plural(n, ["облигация", "облигации", "облигаций"]) : plural(n, ["акция", "акции", "акций"]);
   const [side, setSide] = useState<Side>(props.initialSide);
-  const [kind, setKind] = useState<Kind>("MARKET");
+  // Биржа закрыта — рыночной заявки нет, по умолчанию лимитная
+  const [kind, setKind] = useState<Kind>(props.marketOpen ? "MARKET" : "LIMIT");
+  const kinds = KINDS[side].filter((k) => props.marketOpen || k.id !== "MARKET");
   const [price, setPrice] = useState(props.price);
   const [levelText, setLevelText] = useState(String(Number(props.price)).replace(".", ","));
   const [placed, setPlaced] = useState<{ kind: PendingType; lots: number; level: string } | null>(null);
@@ -243,6 +253,15 @@ export function TradeForm(props: Props) {
 
   return (
     <div className="space-y-5">
+      {!props.marketOpen && (
+        <div role="status" className="flex items-start gap-2 rounded-[20px] bg-white px-4 py-3 text-sm">
+          <Clock className="mt-0.5 size-4 shrink-0 text-t2" aria-hidden />
+          <p className="m-0">
+            <span className="font-semibold">Биржа сейчас закрыта.</span> Заявка исполнится после открытия торгов.
+            {props.opensAt ? ` Торги откроются ${formatOpensAtFull(new Date(props.opensAt), new Date(props.now))}.` : ""}
+          </p>
+        </div>
+      )}
       <div role="tablist" aria-label="Тип сделки" className="grid grid-cols-2 rounded-xl bg-hair p-0.5">
         {(["BUY", "SELL"] as const).map((s) => (
           <button
@@ -253,7 +272,7 @@ export function TradeForm(props: Props) {
             disabled={confirmKey != null}
             onClick={() => {
               setSide(s);
-              setKind("MARKET");
+              setKind(props.marketOpen ? "MARKET" : "LIMIT");
               setError(null);
             }}
             className={cn(
@@ -268,7 +287,7 @@ export function TradeForm(props: Props) {
 
       <div className="space-y-2">
         <div role="radiogroup" aria-label="Тип заявки" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-          {KINDS[side].map((k) => (
+          {kinds.map((k) => (
             <button
               key={k.id}
               type="button"
@@ -306,8 +325,9 @@ export function TradeForm(props: Props) {
             aria-describedby="level-hint"
           />
           <p id="level-hint" className="m-0 text-sm text-t2">
-            Сейчас: {formatPrice(price)}
+            {props.marketOpen ? "Сейчас" : "Последняя цена"}: {formatPrice(price)}
           </p>
+          <p className="m-0 text-sm text-t2">{PENDING_PRICE_NOTE}</p>
         </div>
       )}
 

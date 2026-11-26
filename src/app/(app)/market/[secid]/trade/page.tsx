@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { BackButton } from "@/components/market/ui";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { classLabel } from "@/components/security/shell";
-import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
+import { QuoteStatus } from "@/components/market/quote-status";
+import { MATURED_TEXT } from "@/lib/bonds/maturity";
 import { getInstrumentView, getMarketView } from "@/lib/market/queries";
 import { requireReadyPlayer } from "@/lib/player";
 import { safeDecode } from "@/lib/safe-redirect";
@@ -38,10 +39,13 @@ async function TradeScreen({
         </div>
       </div>
       <QuoteStatus quote={view.quote} market={market} />
-      {!market.open ? (
-        <MarketClosedNotice market={market} />
-      ) : view.quote && !view.quote.stale ? (
+      {view.matured ? (
+        <p className="rounded-[20px] bg-white px-4 py-6 text-center text-sm text-t2">{MATURED_TEXT}</p>
+      ) : view.quote && (!market.open || !view.quote.stale) ? (
         <TradeForm
+          marketOpen={market.open}
+          opensAt={market.opensAt}
+          now={market.now}
           secid={view.secid}
           shortName={view.shortName}
           instrumentType={view.type}

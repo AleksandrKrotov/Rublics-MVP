@@ -2,6 +2,7 @@ import "server-only";
 import { marketData } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { isMatured } from "@/lib/bonds/maturity";
 import { getMarketState } from "@/lib/market/calendar-store";
 import { addDays, dayKeyToDbDate, mskDayKey, mskDayStart } from "@/lib/market/time";
 import { getCompanyCard } from "@/content/companies";
@@ -76,7 +77,9 @@ export async function getStockList(userId: string) {
     db.favorite.findMany({ where: { userId }, select: { instrumentId: true } }),
   ]);
   const fav = new Set(favorites.map((f) => f.instrumentId));
-  return instruments.map((i) => ({
+  const now = new Date();
+  // Погашенные облигации в Каталоге и Избранном не показываем: купить или продать их уже нельзя
+  return instruments.filter((i) => !isMatured(i, now)).map((i) => ({
     secid: i.secid,
     type: i.type,
     name: i.name,
@@ -120,6 +123,8 @@ export async function getInstrumentView(userId: string, secid: string) {
             maturityDate: instrument.maturityDate,
           }
         : null,
+    /** Облигация погашена: заявки не принимаются, кнопок «Купить / Продать» нет. */
+    matured: isMatured(instrument),
     lotSize: instrument.lotSize,
     beta: instrument.beta == null ? null : Number(instrument.beta),
     favorite: Boolean(favorite),
@@ -162,14 +167,18 @@ export async function getPortfolioView(userId: string) {
     const q = p.instrument.quote;
     if (isStale(q)) anyStale = true;
     const price = q?.last ?? p.avgPrice; // нет котировки — оцениваем по цене покупки
-    const value = price.mul(p.quantity);
+    // Стоимость облигации — с текущим НКД из ISS (как у брокера); акции — без НКД
+    const accrued = p.instrument.type === "BOND" ? (p.instrument.accruedInterest ?? ZERO) : ZERO;
+    const cleanValue = price.mul(p.quantity);
+    const value = price.plus(accrued).mul(p.quantity);
     positionsValue = positionsValue.plus(value);
     // Бумага куплена сегодня — изменение за день от цены покупки, иначе от вчерашнего закрытия
     const prev = p.openedAt >= todayStart ? p.avgPrice : (q?.prevClose ?? null);
     const posDay = prev ? price.minus(prev).mul(p.quantity) : ZERO;
     positionsDay = positionsDay.plus(posDay);
     const cost = p.avgPrice.mul(p.quantity);
-    const allTime = value.minus(cost);
+    // Средняя цена покупки — чистая, поэтому результат позиции — по чистой цене (уплаченный НКД в неё не входит)
+    const allTime = cleanValue.minus(cost);
     return {
       secid: p.instrument.secid,
       type: p.instrument.type,
@@ -180,7 +189,8 @@ export async function getPortfolioView(userId: string) {
       hasQuote: Boolean(q),
       value: value.toFixed(2),
       day: { abs: posDay.toFixed(2), pct: prev && prev.gt(0) ? Number(price.div(prev).minus(1).mul(100)) : null },
-      allTime: { abs: allTime.toFixed(2), pct: cost.gt(0) ? Number(value.div(cost).minus(1).mul(100)) : null },
+      accrued: accrued.mul(p.quantity).toFixed(2),
+      allTime: { abs: allTime.toFixed(2), pct: cost.gt(0) ? Number(cleanValue.div(cost).minus(1).mul(100)) : null },
     };
   });
 

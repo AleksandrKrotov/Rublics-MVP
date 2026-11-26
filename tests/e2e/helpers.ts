@@ -135,6 +135,11 @@ export function cashOf(email: string): string {
   return sql(`select p.cash from portfolios p join users u on u.id = p."userId" where u.email = '${esc(email)}'`)[0];
 }
 
+/** Рублики «в заявках» (резерв под отложенные покупки). */
+export function reservedOf(email: string): string {
+  return sql(`select p.reserved from portfolios p join users u on u.id = p."userId" where u.email = '${esc(email)}'`)[0];
+}
+
 export function ledgerSumOf(email: string): string {
   return sql(
     `select coalesce(sum(l.amount), 0) from ledger_entries l join users u on u.id = l."userId"

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { marketData, orders as ordersConfig } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db-client";
+import { isMatured, MATURED_TEXT } from "@/lib/bonds/maturity";
 import { getMarketState } from "@/lib/market/calendar-store";
 import { applyFill, assertUnlocked, TradeError } from "@/lib/trading/execute";
 import {
@@ -150,6 +151,7 @@ export async function placeOrder(db: Db, userId: string, input: PendingOrderInpu
 
     const instrument = await tx.instrument.findUnique({ where: { secid: input.secid }, include: { quote: true } });
     if (!instrument || !instrument.isActive) throw new TradeError("INSTRUMENT_NOT_FOUND", "Такой бумаги нет.", 404);
+    if (isMatured(instrument, now)) throw new TradeError("INSTRUMENT_MATURED", MATURED_TEXT, 409);
     await assertUnlocked(tx, userId, instrument.type);
     if (!instrument.quote || instrument.quote.last.lte(0)) {
       throw new TradeError("NO_PRICE", "Нет данных с биржи по этой бумаге — заявка недоступна.", 409);
@@ -210,7 +212,8 @@ export async function placeOrder(db: Db, userId: string, input: PendingOrderInpu
         clientOrderId: input.clientOrderId,
         reservedCash,
         reservedQty,
-        expiresAt: orderExpiresAt(input.type, now),
+        // Биржа закрыта — лимитная доживёт до конца дня, в который торги откроются
+        expiresAt: orderExpiresAt(input.type, now, (await getMarketState(tx, now)).opensAt),
         createdAt: now,
       },
     });
@@ -292,6 +295,11 @@ export async function executeOrder(db: Db, orderId: string, now = new Date()): P
     const order = await lockActiveOrder(tx, orderId);
     if (!order) return "SKIPPED"; // уже исполнена, отменена или истекла
     if (order.expiresAt && order.expiresAt <= now) return "SKIPPED"; // закроет expireOrders
+    if (isMatured(order.instrument, now)) {
+      await releaseReserve(tx, portfolio, order, now);
+      await tx.order.update({ where: { id: order.id }, data: { status: "REJECTED", rejectReason: MATURED_TEXT, closedAt: now } });
+      return "REJECTED";
+    }
     const quote = order.instrument.quote;
     if (!quote || quote.last.lte(0)) return "SKIPPED";
     if (now.getTime() - quote.syncedAt.getTime() > marketData.staleAfterMinutes * 60_000) return "SKIPPED";

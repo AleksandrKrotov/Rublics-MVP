@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { market, orders } from "@/config/economy";
+import { bonds, market, orders } from "@/config/economy";
+import { accruedFromSchedule, accruedPerUnitAt } from "@/lib/bonds/accrued";
+import { isMatured } from "@/lib/bonds/maturity";
+import { formatOpensAtFull } from "@/lib/format";
 import { parseBondization } from "@/lib/bonds/schedule";
 import { payoutAmount, recordCutoff } from "@/lib/bonds/payouts";
 import { checkDevUnlockBonds, devBondsUnlocked } from "@/lib/login-code-logging";
@@ -179,5 +182,56 @@ describe("DEV_UNLOCK_BONDS — только localhost", () => {
     const c = checkDevUnlockBonds(env);
     expect(c.enabled && !c.ok).toBe(true);
     expect(devBondsUnlocked(env)).toBe(false);
+  });
+});
+
+describe("НКД в стоимости, погашение, срок лимитной при закрытой бирже", () => {
+  const coupons = [
+    { date: mskDayStart("2026-10-01"), amount: 40 },
+    { date: mskDayStart("2026-12-31"), amount: 40 },
+  ];
+
+  it("НКД по расписанию купонов — доля прошедшего купонного периода", () => {
+    // 15.11 00:00 МСК: 45 из 91 дня
+    expect(accruedFromSchedule(coupons, mskDayStart("2026-11-15"))!.toFixed(4)).toBe(((40 * 45) / 91).toFixed(4));
+    expect(accruedFromSchedule(coupons, mskDayStart("2026-10-01"))!.toFixed(2)).toBe("0.00"); // день выплаты купона
+    expect(accruedFromSchedule(coupons, mskDayStart("2026-09-01"))).toBeNull(); // начало периода неизвестно
+    expect(accruedFromSchedule(coupons, mskDayStart("2027-01-10"))).toBeNull(); // следующего купона нет
+  });
+
+  it(`недавний момент (≤ ${bonds.accruedLiveHours} ч) — НКД из ISS, давний — по расписанию, нет расписания — из ISS`, () => {
+    const now = mskDayStart("2026-11-26");
+    const recent = new Date(now.getTime() - 60 * 60_000);
+    expect(accruedPerUnitAt({ at: recent, now, current: "12.5", coupons }).toFixed(2)).toBe("12.50");
+    const old = mskDayStart("2026-11-15");
+    expect(accruedPerUnitAt({ at: old, now, current: "12.5", coupons }).toFixed(2)).toBe(((40 * 45) / 91).toFixed(2));
+    expect(accruedPerUnitAt({ at: old, now, current: "12.5", coupons: [] }).toFixed(2)).toBe("12.50");
+    expect(accruedPerUnitAt({ at: old, now, current: null, coupons: [] }).toFixed(2)).toBe("0.00");
+  });
+
+  it("погашенная — облигация с наступившей датой погашения; акции не погашаются", () => {
+    const now = new Date("2026-11-26T09:00:00Z");
+    expect(isMatured({ type: "BOND", maturityDate: mskDayStart("2026-11-26") }, now)).toBe(true);
+    expect(isMatured({ type: "BOND", maturityDate: mskDayStart("2026-11-27") }, now)).toBe(false);
+    expect(isMatured({ type: "BOND", maturityDate: null }, now)).toBe(false);
+    expect(isMatured({ type: "STOCK", maturityDate: mskDayStart("2020-01-01") }, now)).toBe(false);
+  });
+
+  it("лимитная при закрытой бирже — до конца дня открытия торгов", () => {
+    const sat = new Date("2026-11-28T00:00:00Z"); // суббота, 03:00 МСК
+    const mon = new Date("2026-11-30T04:00:00Z"); // понедельник, 07:00 МСК
+    expect(orderExpiresAt("LIMIT", sat, mon).toISOString()).toBe(mskDayStart("2026-12-01").toISOString());
+    // Открытие сегодня — до конца сегодняшнего дня; opensAt в прошлом — как без него
+    expect(orderExpiresAt("LIMIT", sat, new Date("2026-11-28T07:00:00Z")).toISOString()).toBe(mskDayStart("2026-11-29").toISOString());
+    expect(orderExpiresAt("LIMIT", sat, new Date(sat.getTime() - 1)).toISOString()).toBe(mskDayStart("2026-11-29").toISOString());
+    // Стоп-заявки — свой срок
+    expect(orderExpiresAt("STOP_LOSS", sat, mon).getTime() - sat.getTime()).toBe(orders.pendingDays * 86_400_000);
+  });
+
+  it("время открытия торгов — дата и время, без обратного отсчёта", () => {
+    const now = new Date("2026-11-26T21:00:00Z"); // 27.11, 00:00 МСК
+    expect(formatOpensAtFull(new Date("2026-11-27T04:00:00Z"), now)).toBe("сегодня, 27 ноября, в 07:00");
+    expect(formatOpensAtFull(new Date("2026-11-28T07:00:00Z"), now)).toBe("завтра, 28 ноября, в 10:00");
+    expect(formatOpensAtFull(new Date("2026-11-30T04:00:00Z"), now)).toBe("в понедельник, 30 ноября, в 07:00");
   });
 });

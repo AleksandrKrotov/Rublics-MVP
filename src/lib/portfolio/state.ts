@@ -4,6 +4,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { InstrumentType } from "@/generated/prisma/enums";
 import type { Db } from "@/lib/db-client";
+import { accruedPerUnitAt } from "@/lib/bonds/accrued";
 import { RESERVE_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 
 const ZERO = new Prisma.Decimal(0);
@@ -16,7 +17,11 @@ export type HoldingState = {
   sector: string | null;
   currency: string;
   qty: number;
+  /** Чистая цена за штуку (без НКД). */
   price: Prisma.Decimal;
+  /** НКД за штуку (у облигаций; у акций — 0). */
+  accrued: Prisma.Decimal;
+  /** Стоимость позиции: (цена + НКД) × штук. */
   value: Prisma.Decimal;
 };
 
@@ -55,7 +60,30 @@ export function holdingsFromTrades(trades: { instrumentId: string; side: "BUY" |
   return holdings;
 }
 
-export async function portfolioStateAt(db: Db, portfolioId: string, at: Date): Promise<PortfolioState> {
+/** НКД за штуку на момент `at` для облигаций (instrumentId → НКД); акций в ответе нет. */
+export async function accruedAt(
+  db: Db,
+  bonds: { id: string; accruedInterest: Prisma.Decimal | null }[],
+  at: Date,
+  now = new Date(),
+): Promise<Map<string, Prisma.Decimal>> {
+  const result = new Map<string, Prisma.Decimal>();
+  if (!bonds.length) return result;
+  const coupons = await db.instrumentPayout.findMany({
+    where: { instrumentId: { in: bonds.map((b) => b.id) }, type: "COUPON" },
+    select: { instrumentId: true, recordDate: true, payDate: true, amountPerUnit: true },
+  });
+  for (const b of bonds) {
+    const own = coupons
+      .filter((c) => c.instrumentId === b.id)
+      .map((c) => ({ date: c.payDate ?? c.recordDate, amount: c.amountPerUnit.toString() }));
+    const v = accruedPerUnitAt({ at, now, current: b.accruedInterest?.toString() ?? null, coupons: own });
+    result.set(b.id, new Prisma.Decimal(v.toString()));
+  }
+  return result;
+}
+
+export async function portfolioStateAt(db: Db, portfolioId: string, at: Date, now = new Date()): Promise<PortfolioState> {
   const cash =
     (
       await db.ledgerEntry.aggregate({
@@ -73,9 +101,15 @@ export async function portfolioStateAt(db: Db, portfolioId: string, at: Date): P
   const raw = [...holdingsFromTrades(trades)].filter(([, h]) => h.qty > 0);
   const instruments = await db.instrument.findMany({
     where: { id: { in: raw.map(([id]) => id) } },
-    select: { id: true, secid: true, name: true, type: true, sector: true, currency: true },
+    select: { id: true, secid: true, name: true, type: true, sector: true, currency: true, accruedInterest: true },
   });
   const byId = new Map(instruments.map((i) => [i.id, i]));
+  const accruedById = await accruedAt(
+    db,
+    instruments.filter((i) => i.type === "BOND"),
+    at,
+    now,
+  );
 
   const holdings: HoldingState[] = [];
   let positionsValue = ZERO;
@@ -83,9 +117,10 @@ export async function portfolioStateAt(db: Db, portfolioId: string, at: Date): P
     const inst = byId.get(instrumentId);
     if (!inst) continue;
     const price = (await closingPrice(db, instrumentId, at)) ?? h.lastPrice;
-    const value = price.mul(h.qty);
+    const accrued = accruedById.get(instrumentId) ?? ZERO;
+    const value = price.plus(accrued).mul(h.qty);
     positionsValue = positionsValue.plus(value);
-    holdings.push({ instrumentId, secid: inst.secid, name: inst.name, type: inst.type, sector: inst.sector, currency: inst.currency, qty: h.qty, price, value });
+    holdings.push({ instrumentId, secid: inst.secid, name: inst.name, type: inst.type, sector: inst.sector, currency: inst.currency, qty: h.qty, price, accrued, value });
   }
   return { cash, holdings, positionsValue, total: cash.plus(positionsValue) };
 }

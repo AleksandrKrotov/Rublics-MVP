@@ -156,7 +156,7 @@ function PositionsSection({
                 href={`/market/${p.secid}`}
                 secid={p.secid}
                 name={p.name}
-                sub={`${p.secid} · ${formatInt(p.quantity)} шт${p.hasQuote ? "" : " · нет данных"}`}
+                sub={`${p.secid} · ${formatInt(p.quantity)} шт${Number(p.accrued) > 0 ? ` · НКД ${formatRub(p.accrued)}` : ""}${p.hasQuote ? "" : " · нет данных"}`}
                 right={formatRub(p.price)}
                 rightSub={`${c.pct != null ? `${formatPct1(c.pct)} · ` : ""}${formatRub(abs, { decimals: 0, signed: true })}`}
                 rightSubClass={toneClass(abs)}

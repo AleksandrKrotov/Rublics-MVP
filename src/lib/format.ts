@@ -85,6 +85,17 @@ export function formatOpensAt(d: Date, now: Date = new Date()) {
   return `${weekday}, ${formatDateMsk(d)}, в ${time}`;
 }
 
+/** «завтра, 27 ноября, в 07:00» / «в субботу, 29 ноября, в 10:00» — дата и время всегда, без обратного отсчёта. */
+export function formatOpensAtFull(d: Date, now: Date = new Date()) {
+  const dayKey = (x: Date) => new Date(x.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const diffDays = Math.round(
+    (new Date(`${dayKey(d)}T00:00:00Z`).getTime() - new Date(`${dayKey(now)}T00:00:00Z`).getTime()) / 86_400_000,
+  );
+  const prefix =
+    diffDays === 0 ? "сегодня" : diffDays === 1 ? "завтра" : WEEKDAY_ACC[new Date(`${dayKey(d)}T00:00:00Z`).getUTCDay()];
+  return `${prefix}, ${formatDateMsk(d)}, в ${formatTimeMsk(d)}`;
+}
+
 /**
  * Строка статуса котировки: идут ли торги и на какой момент цена.
  * open — по расписанию биржи (статус ISS запаздывает на 15 минут); если не передан — по статусу ISS.

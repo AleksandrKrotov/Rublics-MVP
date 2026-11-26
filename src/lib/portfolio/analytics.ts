@@ -47,7 +47,9 @@ export async function getAnalytics(userId: string, now = new Date()) {
         select: {
           quantity: true,
           avgPrice: true,
-          instrument: { select: { id: true, name: true, type: true, sector: true, currency: true, quote: true } },
+          instrument: {
+            select: { id: true, name: true, type: true, sector: true, currency: true, accruedInterest: true, quote: true },
+          },
         },
       },
     },
@@ -62,13 +64,15 @@ export async function getAnalytics(userId: string, now = new Date()) {
     const q = p.instrument.quote;
     if (isStale(q)) anyStale = true;
     const price = Number(q?.last ?? p.avgPrice);
+    // Облигации — с текущим НКД из ISS, как в Портфеле и ночном снимке
+    const accrued = p.instrument.type === "BOND" ? Number(p.instrument.accruedInterest ?? 0) : 0;
     return {
       instrumentId: p.instrument.id,
       name: p.instrument.name,
       type: p.instrument.type,
       sector: p.instrument.sector,
       currency: p.instrument.currency,
-      value: price * p.quantity,
+      value: (price + accrued) * p.quantity,
     };
   });
   // Рублики в заявках — тоже деньги портфеля
@@ -84,7 +88,7 @@ export async function getAnalytics(userId: string, now = new Date()) {
 
   const states = new Map<string, PortfolioState>();
   const stateAt = async (key: string) => {
-    if (!states.has(key)) states.set(key, await portfolioStateAt(db, pid, mskDayStart(key)));
+    if (!states.has(key)) states.set(key, await portfolioStateAt(db, pid, mskDayStart(key), now));
     return states.get(key)!;
   };
 
@@ -192,21 +196,31 @@ async function dayPoints(portfolioId: string, s: PortfolioState, start: Date, no
         select: { instrumentId: true, ts: true, close: true },
       })
     : [];
+  // Облигации — с текущим НКД (за один день он почти не меняется), как стоимость «сейчас»
+  const bondsAccrued = ids.length
+    ? await db.instrument.findMany({
+        where: { id: { in: ids }, type: "BOND" },
+        select: { id: true, accruedInterest: true },
+      })
+    : [];
+  const acc: Record<string, number> = Object.fromEntries(bondsAccrued.map((b) => [b.id, Number(b.accruedInterest ?? 0)]));
+  const withAcc = (id: string, price: number) => price + (acc[id] ?? 0);
   const byInstrument: Record<string, { at: number; close: number }[]> = {};
-  for (const b of bars) (byInstrument[b.instrumentId] ??= []).push({ at: b.ts.getTime() + M10_MS, close: Number(b.close) });
+  for (const b of bars)
+    (byInstrument[b.instrumentId] ??= []).push({ at: b.ts.getTime() + M10_MS, close: withAcc(b.instrumentId, Number(b.close)) });
 
   return intradaySeries({
     start: start.getTime(),
     now: now.getTime(),
     startCash: Number(s.cash),
     startQty: Object.fromEntries(s.holdings.map((h) => [h.instrumentId, h.qty])),
-    startPrice: Object.fromEntries(s.holdings.map((h) => [h.instrumentId, Number(h.price)])),
+    startPrice: Object.fromEntries(s.holdings.map((h) => [h.instrumentId, withAcc(h.instrumentId, Number(h.price))])),
     cash: ledger.map((l) => ({ at: l.createdAt.getTime(), amount: Number(l.amount) })),
     trades: trades.map((t) => ({
       at: t.executedAt.getTime(),
       instrumentId: t.instrumentId,
       delta: t.side === "BUY" ? t.quantity : -t.quantity,
-      price: Number(t.price),
+      price: withAcc(t.instrumentId, Number(t.price)),
     })),
     bars: byInstrument,
   });

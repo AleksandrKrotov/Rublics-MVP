@@ -9,7 +9,8 @@ import { orders as ordersConfig } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import { creditPayout, processPayouts } from "@/lib/bonds/payouts";
 import { createPrismaClient } from "@/lib/db-client";
-import { mskDayStart } from "@/lib/market/time";
+import { getMarketState } from "@/lib/market/calendar-store";
+import { mskDayKey, mskDayStart } from "@/lib/market/time";
 import { portfolioStateAt } from "@/lib/portfolio/state";
 import { executeMarketOrder, TradeError } from "@/lib/trading/execute";
 import { cancelOrder, executeOrder, executePendingOrders, expireOrders, placeOrder } from "@/lib/trading/orders";
@@ -142,6 +143,37 @@ describe.skipIf(!available)("отложенные заявки (БД)", () => {
     expect(await executeOrder(db, placed.orderId, OPEN)).toBe("SKIPPED");
     await setPrice(stock.id, 100);
     await cancelOrder(db, userId, placed.orderId, OPEN);
+  });
+
+  it("выставлена при закрытой бирже — ждёт открытия и исполняется во время торгов; лимитная доживает до дня открытия", async () => {
+    const { userId, portfolioId } = await newPlayer();
+    await setPrice(stock.id, 100, CLOSED);
+    // Рыночная при закрытой бирже — отказ, отложенная — принимается
+    await expect(
+      executeMarketOrder(db, userId, { secid: stock.secid, side: "BUY", lots: 1, clientOrderId: randomUUID() }, { now: CLOSED }),
+    ).rejects.toMatchObject({ code: "MARKET_CLOSED" });
+    const placed = await placeOrder(db, userId, order(stock.secid, "BUY", "LIMIT", 2, "100"), CLOSED);
+    expect(await executePendingOrders(db, CLOSED)).toEqual({ filled: 0, rejected: 0 });
+
+    const state = await getMarketState(db, CLOSED);
+    expect(state.open).toBe(false);
+    const opensAt = state.opensAt!;
+    const row = await db.order.findUniqueOrThrow({ where: { id: placed.orderId } });
+    expect(row.status).toBe("NEW");
+    expect(mskDayKey(new Date(row.expiresAt!.getTime() - 1))).toBe(mskDayKey(opensAt)); // до конца дня открытия
+    expect(await expireOrders(db, opensAt)).toBe(0);
+
+    // Торги открылись, цена свежая — исполнилась
+    const during = new Date(opensAt.getTime() + 30 * 60_000);
+    await setPrice(stock.id, 99, during);
+    expect((await executePendingOrders(db, during)).filled).toBeGreaterThanOrEqual(1);
+    expect((await db.order.findUniqueOrThrow({ where: { id: placed.orderId } })).status).toBe("FILLED");
+    const trade = await db.trade.findFirstOrThrow({ where: { portfolioId, orderId: placed.orderId } });
+    expect(trade.price.toFixed(2)).toBe("99.00");
+    const m = await money(portfolioId);
+    expect(m.reserved).toBe("0.00");
+    expect(m.cash).toBe(m.ledger);
+    await setPrice(stock.id, 100);
   });
 
   it("стоп-лосс: бумаги в резерве нельзя продать второй раз; срабатывает при падении", async () => {
@@ -302,5 +334,52 @@ describe.skipIf(!available)("облигации: НКД и выплаты (БД)
     const state = await portfolioStateAt(db, holder.portfolioId, new Date(day.getTime() + 1));
     expect(state.holdings.find((h) => h.instrumentId === bond.id)).toBeUndefined();
     expect(state.total.toFixed(2)).toBe(m.cash);
+  });
+
+  it("стоимость позиции = (цена + НКД) × штук; давний момент — НКД по расписанию купонов", async () => {
+    const bond = await newInstrument("BOND", 950); // НКД из ISS — 10 ₽
+    const p = await newPlayer();
+    await buyNow(p.userId, bond.secid, 2);
+    const m = await money(p.portfolioId);
+    // Недавний момент — текущий НКД из ISS
+    const now = new Date(OPEN.getTime() + 60 * 60_000);
+    const fresh = await portfolioStateAt(db, p.portfolioId, now, now);
+    const h = fresh.holdings.find((x) => x.instrumentId === bond.id)!;
+    expect(h.accrued.toFixed(2)).toBe("10.00");
+    expect(h.value.toFixed(2)).toBe("1920.00"); // (950 + 10) × 2
+    expect(fresh.total.toFixed(2)).toBe(new Prisma.Decimal(m.ledger).plus(1920).toFixed(2));
+
+    // Давний момент: купоны 01.10 и 31.12 по 40 ₽, середина периода — НКД ≈ 20 ₽
+    await db.instrumentPayout.createMany({
+      data: [
+        { instrumentId: bond.id, type: "COUPON", recordDate: mskDayStart("2026-09-30"), payDate: mskDayStart("2026-10-01"), amountPerUnit: 40 },
+        { instrumentId: bond.id, type: "COUPON", recordDate: mskDayStart("2026-12-30"), payDate: mskDayStart("2026-12-31"), amountPerUnit: 40 },
+      ],
+    });
+    const later = new Date(now.getTime() + 10 * 86_400_000);
+    const old = await portfolioStateAt(db, p.portfolioId, now, later);
+    const oh = old.holdings.find((x) => x.instrumentId === bond.id)!;
+    expect(Number(oh.accrued)).toBeGreaterThan(20);
+    expect(Number(oh.accrued)).toBeLessThan(25); // 25.11 — 55 из 91 дня → ≈ 24,2
+  });
+
+  it("погашенная облигация: новые заявки отклоняются, позиция остаётся", async () => {
+    const bond = await newInstrument("BOND", 1000);
+    const p = await newPlayer();
+    await buyNow(p.userId, bond.secid, 1);
+    const buyOrder = await placeOrder(db, p.userId, order(bond.secid, "BUY", "LIMIT", 1, "1000"), OPEN);
+    await db.instrument.update({ where: { id: bond.id }, data: { maturityDate: mskDayStart("2026-11-25") } });
+    await expect(
+      executeMarketOrder(db, p.userId, { secid: bond.secid, side: "SELL", lots: 1, clientOrderId: randomUUID() }, { now: OPEN }),
+    ).rejects.toMatchObject({ code: "INSTRUMENT_MATURED", status: 409 });
+    await expect(placeOrder(db, p.userId, order(bond.secid, "SELL", "TAKE_PROFIT", 1, "1100"), OPEN)).rejects.toMatchObject({
+      code: "INSTRUMENT_MATURED",
+    });
+    // Заявка, выставленная до погашения, не исполняется: отклонена, резерв вернулся
+    expect(await executeOrder(db, buyOrder.orderId, OPEN)).toBe("REJECTED");
+    const m = await money(p.portfolioId);
+    expect(m.reserved).toBe("0.00");
+    expect(m.cash).toBe(m.ledger);
+    expect((await db.position.findFirstOrThrow({ where: { portfolioId: p.portfolioId, instrumentId: bond.id } })).quantity).toBe(1);
   });
 });

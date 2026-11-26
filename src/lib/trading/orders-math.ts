@@ -86,9 +86,16 @@ export function buyReserve(args: {
   }).total;
 }
 
-/** Срок заявки: лимитная — до конца календарного дня МСК, стоп-заявки — orders.pendingDays. */
-export function orderExpiresAt(type: PendingType, now: Date): Date {
-  if (type === "LIMIT") return mskDayStart(addDays(mskDayKey(now), 1));
+/**
+ * Срок заявки: лимитная — до конца календарного дня МСК, стоп-заявки — orders.pendingDays.
+ * Лимитная, выставленная при закрытой бирже (opensAt — ближайшее открытие торгов), действует
+ * до конца дня открытия: иначе заявка, выставленная вечером или в выходной, истекла бы без торгов.
+ */
+export function orderExpiresAt(type: PendingType, now: Date, opensAt?: Date | null): Date {
+  if (type === "LIMIT") {
+    const from = opensAt && opensAt > now ? opensAt : now;
+    return mskDayStart(addDays(mskDayKey(from), 1));
+  }
   return new Date(now.getTime() + orders.pendingDays * 24 * 60 * 60_000);
 }
 

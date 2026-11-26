@@ -10,6 +10,7 @@ import { market, marketData } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db-client";
 import { formatOpensAt } from "@/lib/format";
+import { isMatured, MATURED_TEXT } from "@/lib/bonds/maturity";
 import { getMarketState } from "@/lib/market/calendar-store";
 import type { InstrumentType } from "@/generated/prisma/enums";
 import { devBondsUnlocked } from "@/lib/login-code-logging";
@@ -37,6 +38,7 @@ export type ExecuteOptions = { training?: "MISSION_1"; now?: Date };
 
 export type TradeErrorCode =
   | "INSTRUMENT_NOT_FOUND"
+  | "INSTRUMENT_MATURED"
   | "ASSET_LOCKED"
   | "NO_PRICE"
   | "DATA_STALE"
@@ -140,6 +142,7 @@ export async function executeMarketOrder(
     if (!instrument || !instrument.isActive) {
       throw new TradeError("INSTRUMENT_NOT_FOUND", "Такой бумаги нет.", 404);
     }
+    if (isMatured(instrument, now)) throw new TradeError("INSTRUMENT_MATURED", MATURED_TEXT, 409);
     await assertUnlocked(tx, userId, instrument.type);
 
     const state = await getMarketState(tx, now);

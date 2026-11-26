@@ -34,7 +34,7 @@ export function MarketClosedNotice({ market }: { market: MarketView }) {
       <Clock className="mt-0.5 size-4 shrink-0 text-t2" aria-hidden />
       <p>
         <span className="font-semibold">Биржа закрыта</span>
-        {opensAt ? `, откроется ${formatOpensAt(opensAt, new Date(market.now))}` : ""}. Сделки — во время торгов.
+        {opensAt ? `, откроется ${formatOpensAt(opensAt, new Date(market.now))}` : ""}. Сделки — во время торгов, заявки можно выставить заранее.
       </p>
     </div>
   );
