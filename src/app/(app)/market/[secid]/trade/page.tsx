@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BackButton } from "@/components/market/ui";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
+import { classLabel } from "@/components/security/shell";
 import { MarketClosedNotice, QuoteStatus } from "@/components/market/quote-status";
 import { getInstrumentView, getMarketView } from "@/lib/market/queries";
 import { requireReadyPlayer } from "@/lib/player";
@@ -31,7 +32,9 @@ async function TradeScreen({
         <InstrumentAvatar secid={view.secid} name={view.name} />
         <div className="min-w-0 flex-1">
           <h1 className="m-0 truncate text-[17px] font-bold">Сделка · {view.name}</h1>
-          <p className="m-0 text-[13px] text-t2">{view.secid} · акции</p>
+          <p className="m-0 text-[13px] text-t2">
+            {view.secid} · {classLabel(view.type)}
+          </p>
         </div>
       </div>
       <QuoteStatus quote={view.quote} market={market} />
@@ -41,11 +44,13 @@ async function TradeScreen({
         <TradeForm
           secid={view.secid}
           shortName={view.shortName}
+          instrumentType={view.type}
+          accruedPerUnit={view.bond?.accruedInterest ?? null}
           initialSide={side === "SELL" ? "SELL" : "BUY"}
           price={view.quote.last}
           lotSize={view.lotSize}
           cash={view.cash}
-          positionQty={view.position?.quantity ?? 0}
+          positionQty={view.position?.freeQuantity ?? 0}
         />
       ) : (
         <p className="rounded-[20px] bg-white px-4 py-6 text-center text-sm text-t2">

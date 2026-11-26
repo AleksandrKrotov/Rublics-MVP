@@ -6,15 +6,25 @@ import { cn } from "@/lib/utils";
 import type { LoadedSecurity } from "./load";
 import { TabsScroller } from "./tabs-scroller";
 
-export type SecurityTab = "overview" | "book" | "dividends" | "news" | "events";
+export type SecurityTab = "overview" | "book" | "dividends" | "coupons" | "news" | "events";
 
-const TABS: { id: SecurityTab; label: string; path: string }[] = [
-  { id: "overview", label: "Обзор", path: "" },
-  { id: "book", label: "Стакан", path: "/book" },
-  { id: "dividends", label: "Дивиденды", path: "/dividends" },
-  { id: "news", label: "Новости", path: "/news" },
-  { id: "events", label: "События", path: "/events" },
-];
+/** Вкладки бумаги: у облигаций вместо «Дивидендов» — «Купоны» (макет 2.3). */
+function tabsFor(type: string): { id: SecurityTab; label: string; path: string }[] {
+  return [
+    { id: "overview", label: "Обзор", path: "" },
+    { id: "book", label: "Стакан", path: "/book" },
+    type === "BOND"
+      ? { id: "coupons", label: "Купоны", path: "/coupons" }
+      : { id: "dividends", label: "Дивиденды", path: "/dividends" },
+    { id: "news", label: "Новости", path: "/news" },
+    { id: "events", label: "События", path: "/events" },
+  ];
+}
+
+/** «акции» / «облигация» — подпись класса под названием. */
+export function classLabel(type: string) {
+  return type === "BOND" ? "облигация" : "акции";
+}
 
 /** Кнопки «Купить / Продать» внизу экрана бумаги (вместо нижнего меню). */
 export function TradeBar({ data }: { data: LoadedSecurity }) {
@@ -66,7 +76,9 @@ export function SecurityShell({
         <BackButton href="/market" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h1 className="m-0 truncate text-[17px] font-bold">{view.name}</h1>
-          <span className="text-[13px] text-t2">{view.secid} · акции</span>
+          <span className="text-[13px] text-t2">
+            {view.secid} · {classLabel(view.type)}
+          </span>
         </div>
         {tab === "overview" ? (
           <FavoriteButton secid={view.secid} initial={view.favorite} />
@@ -83,7 +95,7 @@ export function SecurityShell({
       </div>
 
       <TabsScroller className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto border-b border-tabline px-4">
-        {TABS.map((t) => (
+        {tabsFor(view.type).map((t) => (
           <Link
             key={t.id}
             href={`/market/${view.secid}${t.path}`}

@@ -13,6 +13,12 @@ export const EXTERNAL_RUBLIK_SOURCES: LedgerSource[] = [
   "ADJUSTMENT",
 ];
 
+/**
+ * Резерв под заявки на покупку: перекладывание внутри портфеля (свободные ↔ «в заявках»), не доход и не расход.
+ * Стоимость портфеля, снимок и Аналитика эти записи не учитывают — резерв считается своими рубликами.
+ */
+export const RESERVE_RUBLIK_SOURCES: LedgerSource[] = ["ORDER_RESERVE", "ORDER_RELEASE"];
+
 /** Как пополнение называется в «Операциях»: только игровые источники, без «банковских переводов». */
 export const RUBLIK_SOURCE_LABELS: Partial<Record<LedgerSource, string>> = {
   START_CAPITAL: "Стартовый капитал",

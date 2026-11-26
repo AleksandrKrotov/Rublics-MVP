@@ -7,6 +7,7 @@ import { addDays, dayKeyToDbDate, mskDayKey, mskDayStart } from "@/lib/market/ti
 import { getCompanyCard } from "@/content/companies";
 import { closeBefore, paidInWindow, payoutYield, yearRange } from "@/lib/market/indicators";
 import { EXTERNAL_RUBLIK_SOURCES, rublikSourceLabel } from "@/lib/portfolio/flows";
+import { getClosedOrderEvents, getPayoutEvents, type ClosedOrderEvent, type PayoutEvent } from "@/lib/trading/queries";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -95,7 +96,7 @@ export async function getInstrumentView(userId: string, secid: string) {
     where: { userId },
     select: {
       cash: true,
-      positions: { where: { instrumentId: instrument.id }, select: { quantity: true, avgPrice: true } },
+      positions: { where: { instrumentId: instrument.id }, select: { quantity: true, reservedQty: true, avgPrice: true } },
     },
   });
   const favorite = await db.favorite.findUnique({
@@ -105,16 +106,28 @@ export async function getInstrumentView(userId: string, secid: string) {
   const pos = portfolio?.positions[0];
   return {
     secid: instrument.secid,
+    type: instrument.type,
     name: instrument.name,
     shortName: instrument.shortName,
     sector: instrument.sector,
     description: instrument.description,
+    bond:
+      instrument.type === "BOND"
+        ? {
+            faceValue: instrument.faceValue?.toString() ?? null,
+            accruedInterest: instrument.accruedInterest?.toString() ?? null,
+            couponRate: instrument.couponRate == null ? null : Number(instrument.couponRate),
+            maturityDate: instrument.maturityDate,
+          }
+        : null,
     lotSize: instrument.lotSize,
     beta: instrument.beta == null ? null : Number(instrument.beta),
     favorite: Boolean(favorite),
     quote: instrument.quote ? quoteDto(instrument.quote) : null,
     cash: portfolio?.cash.toString() ?? "0",
-    position: pos ? { quantity: pos.quantity, avgPrice: pos.avgPrice.toString() } : null,
+    position: pos
+      ? { quantity: pos.quantity, freeQuantity: pos.quantity - pos.reservedQty, avgPrice: pos.avgPrice.toString() }
+      : null,
   };
 }
 
@@ -159,6 +172,7 @@ export async function getPortfolioView(userId: string) {
     const allTime = value.minus(cost);
     return {
       secid: p.instrument.secid,
+      type: p.instrument.type,
       shortName: p.instrument.shortName,
       name: p.instrument.name,
       quantity: p.quantity,
@@ -170,7 +184,8 @@ export async function getPortfolioView(userId: string) {
     };
   });
 
-  const total = portfolio.cash.plus(positionsValue);
+  // Рублики в заявках на покупку — тоже стоимость портфеля
+  const total = portfolio.cash.plus(portfolio.reserved).plus(positionsValue);
   const allTime = total.minus(deposits);
 
   // Изменение портфеля за день: от вчерашнего снимка + пополнения сегодня (учитывает и комиссии).
@@ -200,6 +215,7 @@ export async function getPortfolioView(userId: string) {
 
   return {
     cash: portfolio.cash.toFixed(2),
+    reserved: portfolio.reserved.toFixed(2),
     positionsValue: positionsValue.toFixed(2),
     total: total.toFixed(2),
     day: { abs: dayChange.toFixed(2), pct: dayBase.gt(0) ? Number(dayChange.div(dayBase).mul(100)) : 0 },
@@ -259,7 +275,7 @@ export type SecurityStats = NonNullable<Awaited<ReturnType<typeof getSecuritySta
 
 /** Лента «Операций»: сделки и игровые пополнения рубликов, новые сверху. */
 export async function getOperationsFeed(userId: string, take = 200) {
-  const [trades, deposits] = await Promise.all([
+  const [trades, deposits, closedOrders, payouts] = await Promise.all([
     getOperations(userId, take),
     db.ledgerEntry.findMany({
       where: { userId, currency: "RUBLIK", source: { in: EXTERNAL_RUBLIK_SOURCES } },
@@ -267,10 +283,14 @@ export async function getOperationsFeed(userId: string, take = 200) {
       take,
       select: { id: true, amount: true, source: true, createdAt: true },
     }),
+    getClosedOrderEvents(userId, take),
+    getPayoutEvents(userId, take),
   ]);
   type Item =
     | ({ kind: "trade"; at: Date } & Awaited<ReturnType<typeof getOperations>>[number])
-    | { kind: "deposit"; at: Date; id: string; amount: string; label: string };
+    | { kind: "deposit"; at: Date; id: string; amount: string; label: string }
+    | ({ kind: "order" } & ClosedOrderEvent)
+    | ({ kind: "payout" } & PayoutEvent);
   const items: Item[] = [
     ...trades.map((t) => ({ kind: "trade" as const, at: t.executedAt, ...t })),
     ...deposits.map((d) => ({
@@ -280,6 +300,8 @@ export async function getOperationsFeed(userId: string, take = 200) {
       amount: d.amount.toString(),
       label: rublikSourceLabel(d.source),
     })),
+    ...closedOrders.map((o) => ({ kind: "order" as const, ...o })),
+    ...payouts.map((p) => ({ kind: "payout" as const, ...p })),
   ];
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, take);
 }
@@ -288,7 +310,8 @@ export type OperationsFeedItem = Awaited<ReturnType<typeof getOperationsFeed>>[n
 /** История сделок. */
 export async function getOperations(userId: string, take = 200, secid?: string) {
   const trades = await db.trade.findMany({
-    where: { portfolio: { userId }, ...(secid && { instrument: { secid } }) },
+    // Погашение облигации показываем выплатой (журнал PAYOUT), а не продажей
+    where: { portfolio: { userId }, note: null, ...(secid && { instrument: { secid } }) },
     orderBy: { executedAt: "desc" },
     take,
     include: { instrument: { select: { secid: true, shortName: true, name: true } } },
@@ -302,6 +325,7 @@ export async function getOperations(userId: string, take = 200, secid?: string) 
     quantity: t.quantity,
     price: t.price.toString(),
     amount: t.amount.toString(),
+    accrued: t.accruedInterest.toString(),
     commission: t.commission.toString(),
     executedAt: t.executedAt,
   }));

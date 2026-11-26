@@ -20,7 +20,7 @@ import {
   type StructureItem,
   type StructureMode,
 } from "@/lib/portfolio/analytics-math";
-import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
+import { EXTERNAL_RUBLIK_SOURCES, RESERVE_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 import { receivedPayouts, upcomingPayouts } from "@/lib/portfolio/payouts";
 import { portfolioStateAt, type PortfolioState } from "@/lib/portfolio/state";
 
@@ -40,6 +40,7 @@ export async function getAnalytics(userId: string, now = new Date()) {
     select: {
       id: true,
       cash: true,
+      reserved: true,
       createdAt: true,
       positions: {
         where: { quantity: { gt: 0 } },
@@ -70,7 +71,8 @@ export async function getAnalytics(userId: string, now = new Date()) {
       value: price * p.quantity,
     };
   });
-  const cash = Number(portfolio.cash);
+  // Рублики в заявках — тоже деньги портфеля
+  const cash = Number(portfolio.cash) + Number(portfolio.reserved);
   const total = cash + nowHoldings.reduce((s, h) => s + h.value, 0);
 
   // Первое пополнение — точка «портфель открыт» для периодов, начавшихся раньше
@@ -98,7 +100,7 @@ export async function getAnalytics(userId: string, now = new Date()) {
       receivedPayouts(db, pid, start, now),
       db.trade.findMany({
         where: { portfolioId: pid, executedAt: { gte: start } },
-        select: { side: true, amount: true, instrument: { select: { type: true } } },
+        select: { side: true, amount: true, accruedInterest: true, instrument: { select: { type: true } } },
       }),
     ]);
 
@@ -109,7 +111,11 @@ export async function getAnalytics(userId: string, now = new Date()) {
     };
     for (const h of s.holdings) cls(h.type).start += Number(h.value);
     for (const h of nowHoldings) cls(h.type).end += h.value;
-    for (const t of trades) cls(t.instrument.type).tradeNet += (t.side === "SELL" ? 1 : -1) * Number(t.amount);
+    // Деньги от сделок класса — с НКД (облигации); возврат номинала (амортизация) — тоже деньги класса облигаций
+    for (const t of trades) {
+      cls(t.instrument.type).tradeNet += (t.side === "SELL" ? 1 : -1) * (Number(t.amount) + Number(t.accruedInterest));
+    }
+    if (payouts.principal) cls("BOND").tradeNet += payouts.principal;
 
     const breakdown = incomeBreakdown({
       startTotal: Number(s.total),
@@ -170,7 +176,7 @@ export type Analytics = NonNullable<Awaited<ReturnType<typeof getAnalytics>>>;
 async function dayPoints(portfolioId: string, s: PortfolioState, start: Date, now: Date) {
   const [ledger, trades] = await Promise.all([
     db.ledgerEntry.findMany({
-      where: { portfolioId, currency: "RUBLIK", createdAt: { gte: start } },
+      where: { portfolioId, currency: "RUBLIK", createdAt: { gte: start }, source: { notIn: RESERVE_RUBLIK_SOURCES } },
       select: { createdAt: true, amount: true },
     }),
     db.trade.findMany({

@@ -2,8 +2,12 @@ import { isSameOrigin, jsonError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { readyPlayerOrResponse } from "@/lib/player";
 import { executeMarketOrder, marketOrderInput, TradeError } from "@/lib/trading/execute";
+import { placeOrder, pendingOrderInput } from "@/lib/trading/orders";
 
-/** Рыночная заявка: покупка или продажа по последней цене. */
+/**
+ * Заявка. Без `type` (или MARKET) — рыночная: покупка или продажа по последней цене сразу.
+ * `type` = LIMIT | STOP_LOSS | TAKE_PROFIT | STOP_BUY — отложенная: резерв сейчас, исполнение — worker во время торгов.
+ */
 export async function POST(request: Request) {
   // Вход, согласие и пройденный тест — иначе 401 / 403
   const { user, response } = await readyPlayerOrResponse();
@@ -16,13 +20,20 @@ export async function POST(request: Request) {
   } catch {
     return jsonError(400, "BAD_REQUEST", "Неверный формат запроса.");
   }
-  const parsed = marketOrderInput.safeParse(body);
+  const type = body && typeof body === "object" ? (body as { type?: unknown }).type : undefined;
+  const pending = type !== undefined && type !== "MARKET";
+  // Лишние поля zod отбрасывает: type: "MARKET" рыночной заявке не мешает
+  const parsed = pending ? pendingOrderInput.safeParse(body) : marketOrderInput.safeParse(body);
   if (!parsed.success) {
-    return jsonError(400, "VALIDATION", "Проверь количество лотов.", { issues: parsed.error.issues });
+    return jsonError(400, "VALIDATION", pending ? "Проверь тип заявки, цену и количество лотов." : "Проверь количество лотов.", {
+      issues: parsed.error.issues,
+    });
   }
 
   try {
-    const result = await executeMarketOrder(db, user.id, parsed.data);
+    const result = pending
+      ? await placeOrder(db, user.id, pendingOrderInput.parse(body))
+      : await executeMarketOrder(db, user.id, marketOrderInput.parse(body));
     return Response.json(result, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     if (error instanceof TradeError) {

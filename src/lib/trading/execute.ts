@@ -11,6 +11,8 @@ import { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/lib/db-client";
 import { formatOpensAt } from "@/lib/format";
 import { getMarketState } from "@/lib/market/calendar-store";
+import type { InstrumentType } from "@/generated/prisma/enums";
+import { devBondsUnlocked } from "@/lib/login-code-logging";
 import { calcTrade, newAvgPrice, realizedPnl } from "@/lib/trading/calc";
 
 const D = (v: string | number | Prisma.Decimal) => new Prisma.Decimal(v.toString());
@@ -43,7 +45,10 @@ export type TradeErrorCode =
   | "INSUFFICIENT_FUNDS"
   | "INSUFFICIENT_SHARES"
   | "ORDER_KEY_REUSED"
-  | "NO_PORTFOLIO";
+  | "NO_PORTFOLIO"
+  | "BAD_PRICE"
+  | "TOO_MANY_ORDERS"
+  | "ORDER_NOT_FOUND";
 
 export class TradeError extends Error {
   constructor(
@@ -65,6 +70,8 @@ export type TradeResult = {
   quantity: number;
   price: string;
   amount: string;
+  /** НКД (облигации), ₽ за все бумаги. */
+  accrued: string;
   commission: string;
   cashAfter: string;
   positionAfter: number;
@@ -93,6 +100,7 @@ export async function executeMarketOrder(
     if (existing) {
       // Тот же ключ, но другая заявка — не делаем вид, что она исполнена
       if (
+        existing.type !== "MARKET" ||
         existing.instrument.secid !== input.secid ||
         existing.side !== input.side ||
         existing.lots !== input.lots
@@ -116,6 +124,7 @@ export async function executeMarketOrder(
         quantity: t?.quantity ?? 0,
         price: t?.price.toString() ?? "0",
         amount: t?.amount.toString() ?? "0",
+        accrued: t?.accruedInterest.toString() ?? "0",
         commission: t?.commission.toString() ?? "0",
         cashAfter: portfolio.cash.toString(), // текущий остаток
         positionAfter: pos?.quantity ?? 0,
@@ -131,12 +140,7 @@ export async function executeMarketOrder(
     if (!instrument || !instrument.isActive) {
       throw new TradeError("INSTRUMENT_NOT_FOUND", "Такой бумаги нет.", 404);
     }
-    if (!(market.initiallyUnlocked as readonly string[]).includes(instrument.type)) {
-      const unlock = await tx.assetClassUnlock.findUnique({
-        where: { userId_assetClass: { userId, assetClass: instrument.type } },
-      });
-      if (!unlock) throw new TradeError("ASSET_LOCKED", "Эти бумаги откроются после урока по теме.", 403);
-    }
+    await assertUnlocked(tx, userId, instrument.type);
 
     const state = await getMarketState(tx, now);
     let trainingNote: string | null = null;
@@ -165,66 +169,7 @@ export async function executeMarketOrder(
       });
     }
 
-    // 4. Суммы: сделка в штуках = лоты × размер лота; округление до копеек
-    const calc = calcTrade({
-      price: price.toString(),
-      lots: input.lots,
-      lotSize: instrument.lotSize,
-      commissionRate: market.commissionRate,
-      side: input.side,
-    });
-    const quantity = calc.quantity;
-    const amount = D(calc.amount.toString());
-    const commission = D(calc.commission.toString());
-
-    const position = await tx.position.findUnique({
-      where: { portfolioId_instrumentId: { portfolioId: portfolio.id, instrumentId: instrument.id } },
-    });
-
-    let cashAfter: Prisma.Decimal;
-    let positionAfter: number;
-    let pnl: Prisma.Decimal | null = null;
-
-    if (input.side === "BUY") {
-      const total = D(calc.total.toString());
-      if (total.gt(portfolio.cash)) {
-        throw new TradeError("INSUFFICIENT_FUNDS", "Не хватает рубликов на эту покупку.", 422, {
-          need: total.toString(),
-          available: portfolio.cash.toString(),
-        });
-      }
-      cashAfter = portfolio.cash.minus(total);
-      positionAfter = (position?.quantity ?? 0) + quantity;
-      const avgPrice = D(
-        newAvgPrice(position?.quantity ?? 0, (position?.avgPrice ?? price).toString(), quantity, price.toString()).toString(),
-      );
-      await tx.position.upsert({
-        where: { portfolioId_instrumentId: { portfolioId: portfolio.id, instrumentId: instrument.id } },
-        create: { portfolioId: portfolio.id, instrumentId: instrument.id, quantity, avgPrice },
-        update: { quantity: positionAfter, avgPrice },
-      });
-    } else {
-      const have = position?.quantity ?? 0;
-      if (!position || quantity > have) {
-        throw new TradeError("INSUFFICIENT_SHARES", "Столько бумаг в портфеле нет.", 422, {
-          need: quantity,
-          available: have,
-        });
-      }
-      cashAfter = portfolio.cash.plus(D(calc.total.toString()));
-      positionAfter = have - quantity;
-      pnl = D(realizedPnl(price.toString(), position.avgPrice.toString(), quantity, calc.commission).toString());
-      if (positionAfter === 0) {
-        await tx.position.delete({ where: { id: position.id } });
-      } else {
-        await tx.position.update({
-          where: { id: position.id },
-          data: { quantity: positionAfter, lastSellAt: now },
-        });
-      }
-    }
-
-    // 5. Заявка, сделка, кэш и журнал
+    // 4. Заявка, затем исполнение (проверки денег и бумаг — до записей; не хватает — откат всей транзакции)
     const order = await tx.order.create({
       data: {
         portfolioId: portfolio.id,
@@ -238,51 +183,15 @@ export async function executeMarketOrder(
         closedAt: now,
       },
     });
-    await tx.trade.create({
-      data: {
-        orderId: order.id,
-        portfolioId: portfolio.id,
-        instrumentId: instrument.id,
-        side: input.side,
-        quantity,
-        price,
-        amount,
-        commission,
-        realizedPnl: pnl,
-        executedAt: now,
-      },
-    });
-    await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash: cashAfter } });
-
-    const tradeDelta = input.side === "BUY" ? amount.neg() : amount;
-    const afterTrade = portfolio.cash.plus(tradeDelta);
-    await tx.ledgerEntry.createMany({
-      data: [
-        {
-          userId,
-          portfolioId: portfolio.id,
-          currency: "RUBLIK",
-          amount: tradeDelta,
-          balanceAfter: afterTrade,
-          source: "TRADE",
-          refType: "order",
-          refId: order.id,
-          idempotencyKey: `order:${order.id}:trade`,
-          createdAt: now,
-        },
-        {
-          userId,
-          portfolioId: portfolio.id,
-          currency: "RUBLIK",
-          amount: commission.neg(),
-          balanceAfter: cashAfter,
-          source: "COMMISSION",
-          refType: "order",
-          refId: order.id,
-          idempotencyKey: `order:${order.id}:commission`,
-          createdAt: now,
-        },
-      ],
+    const fill = await applyFill(tx, {
+      userId,
+      portfolio,
+      instrument,
+      side: input.side,
+      lots: input.lots,
+      price,
+      orderId: order.id,
+      now,
     });
 
     return {
@@ -291,13 +200,171 @@ export async function executeMarketOrder(
       side: input.side,
       secid: instrument.secid,
       lots: input.lots,
-      quantity,
+      quantity: fill.quantity,
       price: price.toString(),
-      amount: amount.toString(),
-      commission: commission.toString(),
-      cashAfter: cashAfter.toString(),
-      positionAfter,
+      amount: fill.amount.toString(),
+      accrued: fill.accrued.toString(),
+      commission: fill.commission.toString(),
+      cashAfter: fill.cashAfter.toString(),
+      positionAfter: fill.positionAfter,
       trainingNote,
     };
   });
+}
+
+type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
+
+/** Классы бумаг без урока: акции; облигации — ещё и с DEV_UNLOCK_BONDS (только localhost). */
+export async function assertUnlocked(tx: Tx, userId: string, type: InstrumentType) {
+  if ((market.initiallyUnlocked as readonly string[]).includes(type)) return;
+  if (type === "BOND" && devBondsUnlocked()) return;
+  const unlock = await tx.assetClassUnlock.findUnique({
+    where: { userId_assetClass: { userId, assetClass: type } },
+  });
+  if (!unlock) throw new TradeError("ASSET_LOCKED", "Эти бумаги откроются после урока по теме.", 403);
+}
+
+export type FillResult = {
+  quantity: number;
+  amount: Prisma.Decimal;
+  accrued: Prisma.Decimal;
+  commission: Prisma.Decimal;
+  cashAfter: Prisma.Decimal;
+  positionAfter: number;
+};
+
+/**
+ * Исполнение заявки по цене `price` (общая часть рыночной и отложенной заявки).
+ * Вызывать внутри транзакции, где портфель уже заблокирован (FOR UPDATE), а резерв заявки уже возвращён.
+ * Сначала все проверки (TradeError — до любой записи), затем позиция, сделка, кэш и журнал
+ * с ключами order:<id>:trade / :commission — повторно та же заявка не исполнится.
+ * Продать можно только незарезервированные бумаги (quantity − reservedQty).
+ */
+export async function applyFill(
+  tx: Tx,
+  a: {
+    userId: string;
+    portfolio: { id: string; cash: Prisma.Decimal };
+    instrument: { id: string; lotSize: number; accruedInterest: Prisma.Decimal | null; type: InstrumentType };
+    side: "BUY" | "SELL";
+    lots: number;
+    price: Prisma.Decimal;
+    orderId: string;
+    now: Date;
+  },
+): Promise<FillResult> {
+  const { portfolio, instrument, price, now } = a;
+  const calc = calcTrade({
+    price: price.toString(),
+    lots: a.lots,
+    lotSize: instrument.lotSize,
+    commissionRate: market.commissionRate,
+    side: a.side,
+    accruedPerUnit: instrument.type === "BOND" ? instrument.accruedInterest?.toString() : null,
+  });
+  const quantity = calc.quantity;
+  const amount = D(calc.amount.toString());
+  const accrued = D(calc.accrued.toString());
+  const commission = D(calc.commission.toString());
+  const total = D(calc.total.toString());
+
+  const position = await tx.position.findUnique({
+    where: { portfolioId_instrumentId: { portfolioId: portfolio.id, instrumentId: instrument.id } },
+  });
+
+  // Проверки — до записей
+  if (a.side === "BUY") {
+    if (total.gt(portfolio.cash)) {
+      throw new TradeError("INSUFFICIENT_FUNDS", "Не хватает рубликов на эту покупку.", 422, {
+        need: total.toString(),
+        available: portfolio.cash.toString(),
+      });
+    }
+  } else {
+    const free = (position?.quantity ?? 0) - (position?.reservedQty ?? 0);
+    if (!position || quantity > free) {
+      throw new TradeError(
+        "INSUFFICIENT_SHARES",
+        position?.reservedQty ? "Столько свободных бумаг нет: часть уже в заявках на продажу." : "Столько бумаг в портфеле нет.",
+        422,
+        { need: quantity, available: Math.max(0, free) },
+      );
+    }
+  }
+
+  let cashAfter: Prisma.Decimal;
+  let positionAfter: number;
+  let pnl: Prisma.Decimal | null = null;
+  if (a.side === "BUY") {
+    cashAfter = portfolio.cash.minus(total);
+    positionAfter = (position?.quantity ?? 0) + quantity;
+    const avgPrice = D(
+      newAvgPrice(position?.quantity ?? 0, (position?.avgPrice ?? price).toString(), quantity, price.toString()).toString(),
+    );
+    await tx.position.upsert({
+      where: { portfolioId_instrumentId: { portfolioId: portfolio.id, instrumentId: instrument.id } },
+      create: { portfolioId: portfolio.id, instrumentId: instrument.id, quantity, avgPrice },
+      update: { quantity: positionAfter, avgPrice },
+    });
+  } else {
+    const pos = position!;
+    cashAfter = portfolio.cash.plus(total);
+    positionAfter = pos.quantity - quantity;
+    pnl = D(realizedPnl(price.toString(), pos.avgPrice.toString(), quantity, calc.commission).toString());
+    if (positionAfter === 0) {
+      await tx.position.delete({ where: { id: pos.id } });
+    } else {
+      await tx.position.update({ where: { id: pos.id }, data: { quantity: positionAfter, lastSellAt: now } });
+    }
+  }
+
+  await tx.trade.create({
+    data: {
+      orderId: a.orderId,
+      portfolioId: portfolio.id,
+      instrumentId: instrument.id,
+      side: a.side,
+      quantity,
+      price,
+      amount,
+      accruedInterest: accrued,
+      commission,
+      realizedPnl: pnl,
+      executedAt: now,
+    },
+  });
+  await tx.portfolio.update({ where: { id: portfolio.id }, data: { cash: cashAfter } });
+
+  // Сделка в журнале — вместе с НКД (покупатель платит, продавец получает), комиссия — отдельно
+  const gross = amount.plus(accrued);
+  const tradeDelta = a.side === "BUY" ? gross.neg() : gross;
+  await tx.ledgerEntry.createMany({
+    data: [
+      {
+        userId: a.userId,
+        portfolioId: portfolio.id,
+        currency: "RUBLIK",
+        amount: tradeDelta,
+        balanceAfter: portfolio.cash.plus(tradeDelta),
+        source: "TRADE",
+        refType: "order",
+        refId: a.orderId,
+        idempotencyKey: `order:${a.orderId}:trade`,
+        createdAt: now,
+      },
+      {
+        userId: a.userId,
+        portfolioId: portfolio.id,
+        currency: "RUBLIK",
+        amount: commission.neg(),
+        balanceAfter: cashAfter,
+        source: "COMMISSION",
+        refType: "order",
+        refId: a.orderId,
+        idempotencyKey: `order:${a.orderId}:commission`,
+        createdAt: now,
+      },
+    ],
+  });
+  return { quantity, amount, accrued, commission, cashAfter, positionAfter };
 }

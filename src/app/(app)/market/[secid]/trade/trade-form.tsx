@@ -4,23 +4,29 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Minus, Plus } from "lucide-react";
-import { market } from "@/config/economy";
+import { market, orders } from "@/config/economy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatInt, formatMoney, formatPct, formatPrice, plural } from "@/lib/format";
 import { calcTrade, maxBuyLots } from "@/lib/trading/calc";
+import { buyReserve, orderDescription, PRICE_PROBLEM_TEXT, priceProblem, type PendingType } from "@/lib/trading/orders-math";
 import { cn } from "@/lib/utils";
 
 type Side = "BUY" | "SELL";
+type Kind = "MARKET" | PendingType;
 
 type Props = {
   secid: string;
   shortName: string;
+  instrumentType: string;
   initialSide: Side;
   price: string;
   lotSize: number;
   cash: string;
+  /** Бумаги, которые можно продать: в портфеле минус уже стоящие в заявках на продажу. */
   positionQty: number;
+  /** НКД на одну облигацию, ₽ (у акций null). */
+  accruedPerUnit: string | null;
 };
 
 type Result = {
@@ -28,20 +34,45 @@ type Result = {
   quantity: number;
   price: string;
   amount: string;
+  accrued: string;
   commission: string;
   cashAfter: string;
   positionAfter: number;
 };
 
-const shares = (n: number) => plural(n, ["акция", "акции", "акций"]);
+/** Типы заявок по стороне сделки: стоп на покупку — только покупка; стоп-лосс и тейк-профит — только продажа. */
+const KINDS: Record<Side, { id: Kind; label: string }[]> = {
+  BUY: [
+    { id: "MARKET", label: "Рыночная" },
+    { id: "LIMIT", label: "Лимитная" },
+    { id: "STOP_BUY", label: "Стоп на покупку" },
+  ],
+  SELL: [
+    { id: "MARKET", label: "Рыночная" },
+    { id: "LIMIT", label: "Лимитная" },
+    { id: "STOP_LOSS", label: "Стоп-лосс" },
+    { id: "TAKE_PROFIT", label: "Тейк-профит" },
+  ],
+};
+
+const KIND_HINT: Record<Kind, string> = {
+  MARKET: "Сделка пройдёт сразу по последней цене биржи.",
+  LIMIT: "Исполнится по цене не хуже указанной. Действует до конца дня.",
+  STOP_BUY: "Купит по последней цене, когда цена поднимется до уровня или выше.",
+  STOP_LOSS: "Продаст по последней цене, если цена упадёт до уровня или ниже — ограничит убыток.",
+  TAKE_PROFIT: "Продаст по последней цене, когда цена вырастет до уровня или выше — зафиксирует доход.",
+};
+
+const PRICE_RE = /^\d{1,12}([.,]\d{1,6})?$/;
 const lotsWord = (n: number) => plural(n, ["лот", "лота", "лотов"]);
 
 /** Предпросмотр сумм — та же формула, что на сервере (src/lib/trading/calc.ts). */
-function preview(price: string, lots: number, lotSize: number, side: Side) {
-  const c = calcTrade({ price, lots, lotSize, commissionRate: market.commissionRate, side });
+function preview(price: string, lots: number, lotSize: number, side: Side, accruedPerUnit: string | null) {
+  const c = calcTrade({ price, lots, lotSize, commissionRate: market.commissionRate, side, accruedPerUnit });
   return {
     quantity: c.quantity,
     amount: c.amount.toNumber(),
+    accrued: c.accrued.toNumber(),
     commission: c.commission.toNumber(),
     total: c.total.toNumber(),
   };
@@ -49,51 +80,89 @@ function preview(price: string, lots: number, lotSize: number, side: Side) {
 
 export function TradeForm(props: Props) {
   const router = useRouter();
+  const isBond = props.instrumentType === "BOND";
+  const shares = (n: number) =>
+    isBond ? plural(n, ["облигация", "облигации", "облигаций"]) : plural(n, ["акция", "акции", "акций"]);
   const [side, setSide] = useState<Side>(props.initialSide);
+  const [kind, setKind] = useState<Kind>("MARKET");
   const [price, setPrice] = useState(props.price);
+  const [levelText, setLevelText] = useState(String(Number(props.price)).replace(".", ","));
+  const [placed, setPlaced] = useState<{ kind: PendingType; lots: number; level: string } | null>(null);
   const [lotsText, setLotsText] = useState("1");
   const [confirmKey, setConfirmKey] = useState<string | null>(null); // открыт экран подтверждения
-  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
   const cash = Number(props.cash);
   const lots = Number.parseInt(lotsText, 10);
   const lotsValid = Number.isInteger(lots) && lots >= 1 && lots <= market.maxLotsPerOrder;
-  const { quantity, amount, commission, total } = preview(price, lotsValid ? lots : 0, props.lotSize, side);
+  const pending = kind !== "MARKET";
+  const levelValid = PRICE_RE.test(levelText) && Number(levelText.replace(",", ".")) > 0;
+  const level = levelValid ? levelText.replace(",", ".") : null;
+  // Сумма — по цене заявки (для отложенной) или по последней цене (для рыночной)
+  const calcPrice = pending && level ? level : price;
+  const { quantity, amount, accrued, commission, total } = preview(
+    calcPrice,
+    lotsValid ? lots : 0,
+    props.lotSize,
+    side,
+    props.accruedPerUnit,
+  );
+  const reserve =
+    pending && side === "BUY" && level && lotsValid
+      ? buyReserve({ type: kind as PendingType, level, lots, lotSize: props.lotSize, accruedPerUnit: props.accruedPerUnit }).toNumber()
+      : null;
+  const need = reserve ?? total;
 
   const maxLots =
     side === "BUY"
       ? maxBuyLots({
           cash: props.cash,
-          price,
+          price: kind === "STOP_BUY" && level ? String(Number(level) * (1 + orders.stopBuyReserveBuffer)) : calcPrice,
           lotSize: props.lotSize,
           commissionRate: market.commissionRate,
           limit: market.maxLotsPerOrder,
+          accruedPerUnit: props.accruedPerUnit,
         })
       : Math.floor(props.positionQty / props.lotSize);
 
+  const levelProblem = pending
+    ? !level
+      ? "Введи цену"
+      : (() => {
+          const p = priceProblem(kind as PendingType, level, price);
+          return p ? PRICE_PROBLEM_TEXT[p] : null;
+        })()
+    : null;
   const problem = !lotsValid
     ? "Введи целое число лотов"
-    : side === "BUY" && total > cash
-      ? "Не хватает рубликов"
-      : side === "SELL" && quantity > props.positionQty
-        ? "Столько акций в портфеле нет"
-        : null;
+    : levelProblem
+      ? levelProblem
+      : side === "BUY" && need > cash
+        ? "Не хватает свободных рубликов"
+        : side === "SELL" && quantity > props.positionQty
+          ? `Столько свободных ${isBond ? "облигаций" : "акций"} нет`
+          : null;
 
   async function submit() {
-    if (!confirmKey || pending) return;
-    setPending(true);
+    if (!confirmKey || sending) return;
+    setSending(true);
     setError(null);
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secid: props.secid, side, lots, clientOrderId: confirmKey, expectedPrice: price }),
+        body: JSON.stringify(
+          pending
+            ? { secid: props.secid, side, type: kind, lots, price: level, clientOrderId: confirmKey }
+            : { secid: props.secid, side, lots, clientOrderId: confirmKey, expectedPrice: price },
+        ),
       });
       const data = await res.json();
       if (res.ok) {
-        setResult(data);
+        if (pending) setPlaced({ kind: kind as PendingType, lots, level: level! });
+        else setResult(data);
         router.refresh();
         return;
       }
@@ -107,8 +176,38 @@ export function TradeForm(props: Props) {
       // Сеть оборвалась: ключ тот же — повторное нажатие не создаст вторую сделку
       setError("Нет связи. Нажми «Подтвердить» ещё раз — дважды сделка не пройдёт.");
     } finally {
-      setPending(false);
+      setSending(false);
     }
+  }
+
+  if (placed) {
+    return (
+      <div className="space-y-5 rounded-[20px] bg-white p-5 text-center">
+        <CheckCircle2 className="mx-auto size-12 text-pos" aria-hidden />
+        <div className="space-y-1">
+          <p className="text-xl font-semibold">Заявка выставлена</p>
+          <p className="text-t2">
+            {props.shortName}:{" "}
+            {orderDescription(placed.kind, side, formatInt(placed.lots * props.lotSize), formatPrice(placed.level)).toLowerCase()}
+          </p>
+          <p className="text-sm text-t2">
+            Исполнится во время торгов, когда сработает условие.
+            {side === "BUY" ? " Рублики на неё уже отложены — их видно в портфеле как «В заявках»." : ""}
+          </p>
+        </div>
+        <div className="grid gap-2">
+          <Link
+            href="/market/operations/orders"
+            className={cn(buttonVariants({ size: "lg" }), "h-[52px] rounded-2xl bg-ink text-base font-bold text-white hover:bg-ink/90")}
+          >
+            Активные заявки
+          </Link>
+          <Link href={`/market/${props.secid}`} className={cn(buttonVariants({ variant: "ghost" }), "h-11")}>
+            Вернуться к бумаге
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   if (result) {
@@ -125,6 +224,7 @@ export function TradeForm(props: Props) {
         </div>
         <dl className="space-y-1 text-left text-sm">
           <Row label="Сумма сделки" value={formatMoney(result.amount)} />
+          {Number(result.accrued) > 0 && <Row label="НКД" value={formatMoney(result.accrued)} />}
           <Row label="Комиссия" value={formatMoney(result.commission)} />
           <Row label="Свободно рубликов" value={formatMoney(result.cashAfter)} />
           <Row label="В портфеле" value={`${formatInt(result.positionAfter)} ${shares(result.positionAfter)}`} />
@@ -153,6 +253,7 @@ export function TradeForm(props: Props) {
             disabled={confirmKey != null}
             onClick={() => {
               setSide(s);
+              setKind("MARKET");
               setError(null);
             }}
             className={cn(
@@ -164,6 +265,51 @@ export function TradeForm(props: Props) {
           </button>
         ))}
       </div>
+
+      <div className="space-y-2">
+        <div role="radiogroup" aria-label="Тип заявки" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+          {KINDS[side].map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              role="radio"
+              aria-checked={kind === k.id}
+              disabled={confirmKey != null}
+              onClick={() => {
+                setKind(k.id);
+                setError(null);
+              }}
+              className={cn(
+                "h-9 shrink-0 rounded-full px-4 text-sm font-semibold whitespace-nowrap disabled:opacity-60",
+                kind === k.id ? "bg-ink text-white" : "bg-white text-ink",
+              )}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        <p className="m-0 text-sm text-t2">{KIND_HINT[kind]}</p>
+      </div>
+
+      {pending && (
+        <div className="space-y-2">
+          <label htmlFor="level" className="text-sm font-medium">
+            {kind === "LIMIT" ? `Цена за ${isBond ? "облигацию" : "акцию"}, ₽` : "Цена срабатывания, ₽"}
+          </label>
+          <Input
+            id="level"
+            inputMode="decimal"
+            value={levelText}
+            disabled={confirmKey != null}
+            onChange={(e) => setLevelText(e.target.value.replace(/[^\d.,]/g, "").slice(0, 19))}
+            className="h-12 text-center text-lg font-semibold"
+            aria-describedby="level-hint"
+          />
+          <p id="level-hint" className="m-0 text-sm text-t2">
+            Сейчас: {formatPrice(price)}
+          </p>
+        </div>
+      )}
 
       <div className="space-y-2">
         <label htmlFor="lots" className="text-sm font-medium">
@@ -217,14 +363,24 @@ export function TradeForm(props: Props) {
       </div>
 
       <dl className="space-y-1.5 rounded-[20px] bg-white p-4 text-sm">
-        <Row label="Цена за акцию" value={formatPrice(price)} />
-        <Row label="Акций в сделке" value={formatInt(quantity)} />
+        <Row label={`${pending ? "Цена заявки" : "Цена"} за ${isBond ? "облигацию" : "акцию"}`} value={formatPrice(calcPrice)} />
+        <Row label={`${isBond ? "Облигаций" : "Акций"} в сделке`} value={formatInt(quantity)} />
         <Row label="Сумма" value={formatMoney(amount)} />
+        {accrued > 0 && <Row label="НКД" value={formatMoney(accrued)} />}
         <Row label={`Комиссия ${formatPct(market.commissionRate * 100, { signed: false })}`} value={formatMoney(commission)} />
         <div className="border-t border-line pt-1.5">
-          <Row label={side === "BUY" ? "Спишется" : "Получишь"} value={formatMoney(total)} strong />
+          <Row
+            label={reserve != null ? "Отложится в заявку" : side === "BUY" ? (pending ? "Спишется примерно" : "Спишется") : pending ? "Получишь примерно" : "Получишь"}
+            value={formatMoney(need)}
+            strong
+          />
         </div>
       </dl>
+      {kind === "STOP_BUY" && (
+        <p className="-mt-3 text-sm text-t2">
+          Резерв — с запасом {orders.stopBuyReserveBuffer * 100}%: цена в момент исполнения может оказаться выше уровня. Остаток вернётся.
+        </p>
+      )}
 
       <p className="text-sm text-t2">
         {side === "BUY"
@@ -251,18 +407,34 @@ export function TradeForm(props: Props) {
             setConfirmKey(crypto.randomUUID());
           }}
         >
-          {side === "BUY" ? "Купить" : "Продать"}
+          {pending ? "Выставить заявку" : side === "BUY" ? "Купить" : "Продать"}
         </Button>
       ) : (
         <div className="space-y-3 rounded-[20px] bg-white p-4 ring-2 ring-ink/10" role="group" aria-label="Подтверждение">
-          <p className="font-medium">
-            {side === "BUY" ? "Купить" : "Продать"} {formatInt(lots)} {lotsWord(lots)} ({formatInt(quantity)} {shares(quantity)}){" "}
-            {props.shortName} по {formatPrice(price)}?
-          </p>
-          <p className="text-sm text-t2">
-            {side === "BUY" ? "Спишется" : "Получишь"} {formatMoney(total)} с учётом комиссии. Сделка пройдёт по
-            последней цене биржи.
-          </p>
+          {pending ? (
+            <>
+              <p className="font-medium">
+                {props.shortName}: {orderDescription(kind as PendingType, side, formatInt(quantity), formatPrice(level ?? price)).toLowerCase()}?
+              </p>
+              <p className="text-sm text-t2">
+                {side === "BUY"
+                  ? `Сейчас отложится ${formatMoney(need)}. Удалишь заявку — рублики вернутся.`
+                  : `${formatInt(quantity)} ${shares(quantity)} будут зарезервированы под заявку.`}{" "}
+                Исполнение — по последней цене биржи во время торгов.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">
+                {side === "BUY" ? "Купить" : "Продать"} {formatInt(lots)} {lotsWord(lots)} ({formatInt(quantity)} {shares(quantity)}){" "}
+                {props.shortName} по {formatPrice(price)}?
+              </p>
+              <p className="text-sm text-t2">
+                {side === "BUY" ? "Спишется" : "Получишь"} {formatMoney(total)} с учётом {accrued > 0 ? "НКД и " : ""}комиссии.
+                Сделка пройдёт по последней цене биржи.
+              </p>
+            </>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -272,7 +444,7 @@ export function TradeForm(props: Props) {
             <Button
               variant="outline"
               className="h-11"
-              disabled={pending}
+              disabled={sending}
               onClick={() => {
                 setConfirmKey(null);
                 setError(null);
@@ -280,8 +452,8 @@ export function TradeForm(props: Props) {
             >
               Отмена
             </Button>
-            <Button className="h-11" disabled={pending || problem != null} onClick={() => void submit()}>
-              {pending ? "Отправляем…" : "Подтвердить"}
+            <Button className="h-11" disabled={sending || problem != null} onClick={() => void submit()}>
+              {sending ? "Отправляем…" : "Подтвердить"}
             </Button>
           </div>
         </div>

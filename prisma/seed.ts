@@ -2,7 +2,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { achievements } from "./seed/achievements";
-import { instruments } from "./seed/instruments";
+import { bonds, instruments } from "./seed/instruments";
 import { seedLearning } from "./seed/learning";
 import { seedNews } from "./seed/news";
 
@@ -21,12 +21,16 @@ async function main() {
     const data = { ...i, type: "STOCK" as const };
     await db.instrument.upsert({ where: { secid: i.secid }, create: data, update: data });
   }
+  for (const b of bonds) {
+    const data = { ...b, type: "BOND" as const };
+    await db.instrument.upsert({ where: { secid: b.secid }, create: data, update: data });
+  }
 
   const learning = await seedLearning(db);
   const news = await seedNews(db);
 
   console.log(
-    `seed: ${achievements.length} достижений, ${instruments.length} инструментов, ` +
+    `seed: ${achievements.length} достижений, ${instruments.length} акций, ${bonds.length} облигаций, ` +
       `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}`,
   );
 }

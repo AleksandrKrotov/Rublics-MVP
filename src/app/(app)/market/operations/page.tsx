@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { IconPlus } from "@/components/icons";
+import { OrderEventRow, PayoutEventRow, tradeTotal } from "@/components/market/event-rows";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
 import { OperationsSwitch } from "@/components/market/operations-switch";
 import { EmptyCard, ListCard, ScreenHeader } from "@/components/market/ui";
@@ -31,9 +32,11 @@ function FeedRow({ item, divider }: { item: OperationsFeedItem; divider: boolean
       </div>
     );
   }
+  if (item.kind === "order") return <OrderEventRow e={item} withName divider={divider} />;
+  if (item.kind === "payout") return <PayoutEventRow e={item} withName divider={divider} />;
   const buy = item.side === "BUY";
-  // Сумма с комиссией: покупка — списание, продажа — зачисление
-  const total = buy ? -(Number(item.amount) + Number(item.commission)) : Number(item.amount) - Number(item.commission);
+  // Сумма с НКД и комиссией: покупка — списание, продажа — зачисление
+  const total = tradeTotal(item);
   return (
     <Link href={`/market/${item.secid}`} className={cn(rowClass, border, "outline-none focus-visible:bg-page")}>
       <InstrumentAvatar secid={item.secid} name={item.name} />
@@ -55,7 +58,7 @@ function FeedRow({ item, divider }: { item: OperationsFeedItem; divider: boolean
 async function Feed() {
   const user = await requireReadyPlayer();
   const items = await getOperationsFeed(user.id);
-  if (items.length === 0) return <EmptyCard title="Пока пусто" text="Сделки и пополнения появятся здесь" />;
+  if (items.length === 0) return <EmptyCard title="Пока пусто" text="Сделки, заявки, выплаты и пополнения появятся здесь" />;
   const today = mskDayKey(new Date());
   return (
     <>
@@ -73,7 +76,7 @@ async function Feed() {
   );
 }
 
-/** «4 · Операции — События»: сделки и игровые пополнения по дням. */
+/** «4 · Операции — События»: сделки, закрытые заявки, выплаты по облигациям и игровые пополнения по дням. */
 export default function OperationsPage() {
   return (
     <section className="-mt-2 flex flex-col gap-4">

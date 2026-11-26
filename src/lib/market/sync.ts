@@ -6,7 +6,15 @@ import { marketData } from "@/config/economy";
 import type { Db } from "@/lib/db-client";
 import { readCalendar, writeCalendar } from "@/lib/market/calendar-store";
 import { calcBeta } from "@/lib/market/beta";
-import { fetchCalendar, fetchCandles, fetchIndexDailyCandles, fetchQuotes, type IssInterval } from "@/lib/market/moex";
+import {
+  fetchCalendar,
+  fetchCandles,
+  fetchIndexDailyCandles,
+  fetchQuotes,
+  type IssCandle,
+  type IssInterval,
+  type IssMarket,
+} from "@/lib/market/moex";
 import { addDays, mskDayKey } from "@/lib/market/time";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -16,26 +24,36 @@ function log(...args: unknown[]) {
 }
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-async function activeStocks(db: Db) {
-  return db.instrument.findMany({
-    where: { isActive: true, type: "STOCK" },
-    select: { id: true, secid: true, board: true },
+/** Бумаги, по которым качаем цены и свечи: акции и облигации (у облигаций рынок ISS — bonds). */
+async function activeTraded(db: Db) {
+  const list = await db.instrument.findMany({
+    where: { isActive: true, type: { in: ["STOCK", "BOND"] } },
+    select: { id: true, secid: true, board: true, type: true, faceValue: true },
   });
+  return list.map((i) => ({ ...i, market: (i.type === "BOND" ? "bonds" : "shares") as IssMarket }));
 }
 
-/** Котировки всех активных акций: один запрос на режим торгов. Обновляет и лот/ISIN. */
+/** Свеча облигации: ISS даёт % от номинала — пересчёт в ₽ за штуку по текущему номиналу. */
+function barData(c: IssCandle, face: number | null) {
+  const k = face == null ? 1 : face / 100;
+  const r = (v: number) => Math.round(v * k * 1e6) / 1e6;
+  return { open: r(c.open), high: r(c.high), low: r(c.low), close: r(c.close), volume: BigInt(Math.round(c.volume)) };
+}
+
+/** Котировки активных акций и облигаций: один запрос на режим торгов. Обновляет и лот/ISIN, у облигаций — номинал и НКД. */
 export async function syncQuotes(db: Db) {
-  const instruments = await activeStocks(db);
+  const instruments = await activeTraded(db);
   const byBoard = new Map<string, typeof instruments>();
-  for (const i of instruments) byBoard.set(i.board, [...(byBoard.get(i.board) ?? []), i]);
+  for (const i of instruments) byBoard.set(`${i.market}/${i.board}`, [...(byBoard.get(`${i.market}/${i.board}`) ?? []), i]);
 
   let updated = 0;
-  for (const [board, list] of byBoard) {
+  for (const [key, list] of byBoard) {
+    const board = list[0].board;
     let quotes;
     try {
-      quotes = await fetchQuotes(board, list.map((i) => i.secid));
+      quotes = await fetchQuotes(board, list.map((i) => i.secid), list[0].market);
     } catch (e) {
-      log(`котировки ${board}: ISS недоступен — ${errText(e)}`);
+      log(`котировки ${key}: ISS недоступен — ${errText(e)}`);
       continue;
     }
     const syncedAt = new Date();
@@ -43,10 +61,19 @@ export async function syncQuotes(db: Db) {
       const inst = list.find((i) => i.secid === q.secid);
       if (!inst) continue;
       try {
-        if (q.lotSize || q.isin) {
+        const bond =
+          inst.type === "BOND"
+            ? {
+                ...(q.faceValue != null && { faceValue: q.faceValue }),
+                ...(q.accruedInt != null && { accruedInterest: q.accruedInt }),
+                ...(q.couponPercent != null && { couponRate: q.couponPercent }),
+                ...(q.matDate && { maturityDate: new Date(`${q.matDate}T00:00:00+03:00`) }),
+              }
+            : {};
+        if (q.lotSize || q.isin || Object.keys(bond).length) {
           await db.instrument.update({
             where: { id: inst.id },
-            data: { ...(q.lotSize && { lotSize: q.lotSize }), ...(q.isin && { isin: q.isin }) },
+            data: { ...(q.lotSize && { lotSize: q.lotSize }), ...(q.isin && { isin: q.isin }), ...bond },
           });
         }
         // Нет корректной цены — не пишем ничего: старая котировка устареет, сделки закроются.
@@ -91,7 +118,10 @@ async function syncInterval(db: Db, interval: IssInterval, defaultFrom: string) 
   let total = 0;
   let skipped = 0;
   let failed = 0;
-  for (const inst of await activeStocks(db)) {
+  for (const inst of await activeTraded(db)) {
+    // Облигация без номинала (котировки ещё не пришли) — свечи в % не пишем, подождём
+    if (inst.market === "bonds" && inst.faceValue == null) continue;
+    const face = inst.market === "bonds" ? Number(inst.faceValue) : null;
     try {
       const last = await db.priceBar.findFirst({
         where: { instrumentId: inst.id, interval },
@@ -99,10 +129,10 @@ async function syncInterval(db: Db, interval: IssInterval, defaultFrom: string) 
         select: { ts: true },
       });
       const from = last ? mskDayKey(last.ts) : defaultFrom;
-      const res = await fetchCandles(inst.board, inst.secid, interval, from);
+      const res = await fetchCandles(inst.board, inst.secid, interval, from, undefined, inst.market);
       skipped += res.skipped;
       for (const c of res.candles) {
-        const data = { open: c.open, high: c.high, low: c.low, close: c.close, volume: BigInt(Math.round(c.volume)) };
+        const data = barData(c, face);
         await db.priceBar.upsert({
           where: { instrumentId_interval_ts: { instrumentId: inst.id, interval, ts: c.ts } },
           create: { instrumentId: inst.id, interval, ts: c.ts, ...data },
@@ -129,8 +159,10 @@ async function backfillDaily(db: Db, from: string) {
   const state = await db.appState.findUnique({ where: { key: BACKFILL_KEY } });
   const done = (state?.value ?? {}) as Record<string, string>;
   let changed = false;
-  for (const inst of await activeStocks(db)) {
+  for (const inst of await activeTraded(db)) {
     if (done[inst.secid] && done[inst.secid] <= from) continue;
+    if (inst.market === "bonds" && inst.faceValue == null) continue;
+    const face = inst.market === "bonds" ? Number(inst.faceValue) : null;
     try {
       const first = await db.priceBar.findFirst({
         where: { instrumentId: inst.id, interval: "D1" },
@@ -139,9 +171,9 @@ async function backfillDaily(db: Db, from: string) {
       });
       if (!first) continue; // свечей ещё нет — обычная загрузка начнёт с from
       if (mskDayKey(first.ts) > from) {
-        const res = await fetchCandles(inst.board, inst.secid, "D1", from, mskDayKey(first.ts));
+        const res = await fetchCandles(inst.board, inst.secid, "D1", from, mskDayKey(first.ts), inst.market);
         for (const c of res.candles) {
-          const data = { open: c.open, high: c.high, low: c.low, close: c.close, volume: BigInt(Math.round(c.volume)) };
+          const data = barData(c, face);
           await db.priceBar.upsert({
             where: { instrumentId_interval_ts: { instrumentId: inst.id, interval: "D1", ts: c.ts } },
             create: { instrumentId: inst.id, interval: "D1", ts: c.ts, ...data },

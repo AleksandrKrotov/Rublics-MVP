@@ -2,14 +2,17 @@ import { Suspense } from "react";
 import { OperationsSwitch } from "@/components/market/operations-switch";
 import { EmptyCard, ScreenHeader } from "@/components/market/ui";
 import { requireReadyPlayer } from "@/lib/player";
+import { getActiveOrders } from "@/lib/trading/queries";
+import { ActiveOrdersList } from "./orders-list";
 
 async function Orders() {
-  await requireReadyPlayer();
-  // Лимитные и стоп-заявки появятся позже; рыночные исполняются сразу и сюда не попадают.
-  return <EmptyCard title="Нет активных заявок" text="Выставленные заявки появятся здесь" />;
+  const user = await requireReadyPlayer();
+  const orders = await getActiveOrders(user.id);
+  if (orders.length === 0) return <EmptyCard title="Нет активных заявок" text="Выставленные заявки появятся здесь" />;
+  return <ActiveOrdersList orders={orders} />;
 }
 
-/** «4 · Операции — Активные заявки». */
+/** «4 · Операции — Активные заявки»: лимитные и отложенные (SL, TP, SB), удаление с подтверждением. */
 export default function OrdersPage() {
   return (
     <section className="-mt-2 flex flex-col gap-4">

@@ -71,7 +71,9 @@ enum LedgerSource {
   MISTAKES_REVIEW // «Разбор ошибок» — не входит в доходность рейтинга
   TRADE
   COMMISSION
-  PAYOUT // дивиденды и купоны, начисленные симулятором
+  ORDER_RESERVE // резерв под заявку на покупку (списание из свободных; рублики остаются в портфеле)
+  ORDER_RELEASE // возврат резерва: отмена, истечение, исполнение, отклонение
+  PAYOUT // купоны, амортизация, погашение (refType — тип выплаты), начисленные симулятором
   PURCHASE
   REFUND
   LEAGUE_WEEK
@@ -101,7 +103,8 @@ enum PriceInterval {
 enum PayoutType {
   DIVIDEND
   COUPON
-  REDEMPTION
+  AMORTIZATION // выплата части номинала: номинал облигации уменьшается
+  REDEMPTION // погашение: выплата номинала, позиция закрывается
 }
 
 enum OrderSide {
@@ -114,6 +117,7 @@ enum OrderType {
   LIMIT
   STOP_LOSS
   TAKE_PROFIT
+  STOP_BUY // стоп на покупку: купить, когда цена поднимется до уровня или выше
 }
 
 enum OrderStatus {
@@ -502,7 +506,7 @@ model Instrument {
   beta        Decimal?       @db.Decimal(9, 4)
   betaAt      DateTime?
 
-  // Облигации (заложено, реализация — позже)
+  // Облигации: цены в Quote/PriceBar — в ₽ за штуку (ISS даёт % от номинала, worker пересчитывает)
   faceValue       Decimal?  @db.Decimal(20, 6)
   couponRate      Decimal?  @db.Decimal(9, 4) // % годовых
   accruedInterest Decimal?  @db.Decimal(20, 6) // НКД
@@ -576,8 +580,11 @@ model InstrumentPayout {
   recordDate    DateTime
   payDate       DateTime?
   amountPerUnit Decimal    @db.Decimal(20, 6)
+  // Когда начисление игрокам завершено (worker). Начисление каждому — ключ payout:<id>, один раз.
+  paidAt        DateTime?
 
   @@unique([instrumentId, type, recordDate])
+  @@index([paidAt, payDate])
   @@map("instrument_payouts")
 }
 
@@ -643,6 +650,7 @@ model Portfolio {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String   @default("Основной")
   cash      Decimal  @db.Decimal(20, 2) // свободные рублики (кэш; источник правды — ledger)
+  reserved  Decimal  @default(0) @db.Decimal(20, 2) // рублики в заявках на покупку (кэш суммы резервов в ledger)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -662,6 +670,7 @@ model Position {
   instrumentId String
   instrument   Instrument @relation(fields: [instrumentId], references: [id])
   quantity     Int // штуки (не лоты)
+  reservedQty  Int        @default(0) // штук в активных заявках на продажу
   avgPrice     Decimal    @db.Decimal(20, 6)
   openedAt     DateTime   @default(now()) // для «Терпеливый»
   lastSellAt   DateTime?
@@ -681,7 +690,9 @@ model Order {
   type          OrderType
   lots          Int
   limitPrice    Decimal?    @db.Decimal(20, 6)
-  triggerPrice  Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT
+  triggerPrice  Decimal?    @db.Decimal(20, 6) // для STOP_LOSS / TAKE_PROFIT / STOP_BUY
+  reservedCash  Decimal     @default(0) @db.Decimal(20, 2) // резерв рубликов (покупка)
+  reservedQty   Int         @default(0) // резерв штук на позиции (продажа)
   status        OrderStatus @default(NEW)
   clientOrderId String? // ключ от клиента: повторное нажатие не создаёт вторую сделку
   trainingNote  String? // учебная сделка вне торгов (например, MISSION_1_CLOSED_MARKET)
@@ -699,20 +710,22 @@ model Order {
 }
 
 model Trade {
-  id           String     @id @default(cuid())
-  orderId      String?
-  order        Order?     @relation(fields: [orderId], references: [id])
-  portfolioId  String
-  portfolio    Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  instrumentId String
-  instrument   Instrument @relation(fields: [instrumentId], references: [id])
-  side         OrderSide
-  quantity     Int // штуки
-  price        Decimal    @db.Decimal(20, 6)
-  amount       Decimal    @db.Decimal(20, 2)
-  commission   Decimal    @db.Decimal(20, 2)
-  realizedPnl  Decimal?   @db.Decimal(20, 2)
-  executedAt   DateTime   @default(now())
+  id              String     @id @default(cuid())
+  orderId         String?
+  order           Order?     @relation(fields: [orderId], references: [id])
+  portfolioId     String
+  portfolio       Portfolio  @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  instrumentId    String
+  instrument      Instrument @relation(fields: [instrumentId], references: [id])
+  side            OrderSide
+  quantity        Int // штуки
+  price           Decimal    @db.Decimal(20, 6)
+  amount          Decimal    @db.Decimal(20, 2)
+  commission      Decimal    @db.Decimal(20, 2)
+  accruedInterest Decimal    @default(0) @db.Decimal(20, 2) // НКД облигаций: покупатель платит, продавец получает
+  note            String? // "REDEMPTION" — погашение облигации (не заявка)
+  realizedPnl     Decimal?   @db.Decimal(20, 2)
+  executedAt      DateTime   @default(now())
 
   @@index([portfolioId, executedAt])
   @@map("trades")

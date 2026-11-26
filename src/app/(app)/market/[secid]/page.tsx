@@ -9,7 +9,7 @@ import { loadSecurity } from "@/components/security/load";
 import { SecurityShell } from "@/components/security/shell";
 import { COMPANY_STORIES_STUB } from "@/content/company-stories";
 import { marketData } from "@/config/economy";
-import { formatInt, formatPct1, formatRub, plural } from "@/lib/format";
+import { formatDateMsk, formatInt, formatPct1, formatRub, plural } from "@/lib/format";
 import { asOfText, indicatorValues } from "@/lib/market/indicator-values";
 import { getSecurityStats } from "@/lib/market/queries";
 import { cn } from "@/lib/utils";
@@ -64,7 +64,8 @@ async function Overview({ params }: { params: Promise<{ secid: string }> }) {
         <div className="flex flex-col gap-1 rounded-[20px] bg-white p-4">
           <span className="text-[13px] text-t2">В портфеле</span>
           <span className="text-base font-semibold">
-            {formatInt(pos.quantity)} {plural(pos.quantity, ["акция", "акции", "акций"])}
+            {formatInt(pos.quantity)}{" "}
+            {plural(pos.quantity, view.type === "BOND" ? ["облигация", "облигации", "облигаций"] : ["акция", "акции", "акций"])}
             {last != null && ` · ${formatRub(last * pos.quantity)}`}
           </span>
           <span className="text-[13px] text-t2">Средняя цена покупки {formatRub(pos.avgPrice)}</span>
@@ -77,6 +78,10 @@ async function Overview({ params }: { params: Promise<{ secid: string }> }) {
         </div>
       )}
 
+      {view.bond ? (
+        <BondFacts bond={view.bond} last={last} />
+      ) : (
+        <>
       <div className="flex flex-col gap-2 rounded-[20px] bg-white p-4">
         <h2 className="m-0 text-lg font-bold">О компании</h2>
         <p className="m-0 text-sm leading-[1.45]">
@@ -109,6 +114,8 @@ async function Overview({ params }: { params: Promise<{ secid: string }> }) {
       </div>
 
       <IndicatorsCard values={values} asOf={card ? asOfText(card.fundamentals.asOf) : null} />
+        </>
+      )}
     </SecurityShell>
   );
 }
@@ -119,5 +126,38 @@ export default function SecurityPage({ params }: PageProps<"/market/[secid]">) {
     <Suspense fallback={<div className="h-[32rem] animate-pulse rounded-[20px] bg-white" />}>
       <Overview params={params} />
     </Suspense>
+  );
+}
+
+/** Облигация на Обзоре: цена в % от номинала, НКД, купон, погашение (данные ISS). */
+function BondFacts({
+  bond,
+  last,
+}: {
+  bond: NonNullable<Awaited<ReturnType<typeof loadSecurity>>["view"]["bond"]>;
+  last: number | null;
+}) {
+  const face = bond.faceValue ? Number(bond.faceValue) : null;
+  const rows: [string, string][] = [
+    ["Цена, % от номинала", last != null && face ? formatPct1((last / face) * 100, { signed: false, decimals: 2 }) : "—"],
+    ["Номинал", face ? formatRub(face, { decimals: "auto" }) : "—"],
+    ["НКД", bond.accruedInterest ? formatRub(bond.accruedInterest) : "—"],
+    ["Купон, % годовых", bond.couponRate != null ? formatPct1(bond.couponRate, { signed: false, decimals: 2 }) : "—"],
+    ["Погашение", bond.maturityDate ? formatDateMsk(bond.maturityDate, true) : "—"],
+  ];
+  return (
+    <div className="flex flex-col gap-2 rounded-[20px] bg-white p-4">
+      <h2 className="m-0 text-lg font-bold">Об облигации</h2>
+      <p className="m-0 text-sm leading-[1.45]">
+        Облигация — это долг: ты даёшь деньги в долг выпустившему её, а он платит купоны и в конце возвращает номинал.
+        При покупке к цене добавляется НКД — часть будущего купона, которая уже накопилась у продавца.
+      </p>
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-center justify-between gap-3 pt-1 text-sm">
+          <span className="text-t2">{label}</span>
+          <span className="text-right font-semibold">{value}</span>
+        </div>
+      ))}
+    </div>
   );
 }

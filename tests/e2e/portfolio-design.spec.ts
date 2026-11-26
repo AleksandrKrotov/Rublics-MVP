@@ -148,7 +148,7 @@ test.describe.serial("экраны Портфеля", () => {
     }
   });
 
-  test("События бумаги — только свои сделки по этой бумаге", async ({ browser }) => {
+  test("События бумаги — только свои события по этой бумаге", async ({ browser }) => {
     const me = await apiPlayer(browser, "events-me");
     const other = await apiPlayer(browser, "events-other");
     expect((await order(me.request, { secid: "SBER", side: "BUY", lots: 2 })).status()).toBe(201);
@@ -162,7 +162,7 @@ test.describe.serial("экраны Портфеля", () => {
 
     const otherPage = await other.context.newPage();
     await otherPage.goto("/market/GAZP/events");
-    await expect(otherPage.getByText("Сделок пока не было")).toBeVisible();
+    await expect(otherPage.getByText("Событий пока не было")).toBeVisible();
     await me.context.close();
     await other.context.close();
   });

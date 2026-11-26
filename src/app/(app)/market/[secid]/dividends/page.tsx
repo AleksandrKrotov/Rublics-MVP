@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { loadSecurity } from "@/components/security/load";
 import { SecurityShell } from "@/components/security/shell";
 import { formatDateMsk, formatPct1, formatRub } from "@/lib/format";
@@ -14,6 +15,7 @@ const STATUS = {
 
 async function Dividends({ params }: { params: Promise<{ secid: string }> }) {
   const data = await loadSecurity(params);
+  if (data.view.type === "BOND") redirect(`/market/${data.view.secid}/coupons`); // у облигаций — купоны
   const q = data.view.quote;
   const stats = await getSecurityStats(data.view.secid, q ? Number(q.last) : null);
   const list = stats?.dividends ?? [];

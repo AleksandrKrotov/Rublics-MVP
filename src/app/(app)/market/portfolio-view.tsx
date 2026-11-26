@@ -76,36 +76,21 @@ export function PortfolioView({ view }: { view: View }) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <SectionTitle>Акции</SectionTitle>
-        {view.positions.length === 0 ? (
+      <PositionsSection
+        title="Акции"
+        items={view.positions.filter((p) => p.type !== "BOND")}
+        period={period}
+        empty={
           <EmptyCard title="Пока нет акций" text="Выбери компанию в каталоге и купи первую акцию">
             <Link href="/market/catalog" className="mx-auto mt-2 text-[15px] font-semibold text-brand">
               Открыть каталог
             </Link>
           </EmptyCard>
-        ) : (
-          <ListCard>
-            {view.positions.map((p, i) => {
-              const c = p[period];
-              const abs = Number(c.abs);
-              return (
-                <SecurityRow
-                  key={p.secid}
-                  href={`/market/${p.secid}`}
-                  secid={p.secid}
-                  name={p.name}
-                  sub={`${p.secid} · ${formatInt(p.quantity)} шт${p.hasQuote ? "" : " · нет данных"}`}
-                  right={formatRub(p.price)}
-                  rightSub={`${c.pct != null ? `${formatPct1(c.pct)} · ` : ""}${formatRub(abs, { decimals: 0, signed: true })}`}
-                  rightSubClass={toneClass(abs)}
-                  divider={i > 0}
-                />
-              );
-            })}
-          </ListCard>
-        )}
-      </div>
+        }
+      />
+      {view.positions.some((p) => p.type === "BOND") && (
+        <PositionsSection title="Облигации" items={view.positions.filter((p) => p.type === "BOND")} period={period} />
+      )}
 
       <div className="flex flex-col gap-2">
         <SectionTitle>Рублики</SectionTitle>
@@ -123,8 +108,64 @@ export function PortfolioView({ view }: { view: View }) {
             </div>
             <span className="text-[15px] font-semibold">{formatRub(view.cash)}</span>
           </div>
+          {Number(view.reserved) > 0 && (
+            <Link href="/market/operations/orders" className="flex min-h-16 items-center gap-3 border-t border-line px-4 py-3">
+              <span
+                aria-hidden
+                className="flex size-10 items-center justify-center rounded-full bg-page text-[15px] font-bold text-t2"
+              >
+                ₽
+              </span>
+              <div className="flex flex-1 flex-col gap-0.5">
+                <span className="text-[15px] font-semibold">В заявках</span>
+                <span className="text-[13px] text-t2">Отложены под заявки на покупку</span>
+              </div>
+              <span className="text-[15px] font-semibold">{formatRub(view.reserved)}</span>
+            </Link>
+          )}
         </ListCard>
       </div>
     </>
+  );
+}
+
+function PositionsSection({
+  title,
+  items,
+  period,
+  empty,
+}: {
+  title: string;
+  items: View["positions"];
+  period: Period;
+  empty?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <SectionTitle>{title}</SectionTitle>
+      {items.length === 0 ? (
+        empty
+      ) : (
+        <ListCard>
+          {items.map((p, i) => {
+            const c = p[period];
+            const abs = Number(c.abs);
+            return (
+              <SecurityRow
+                key={p.secid}
+                href={`/market/${p.secid}`}
+                secid={p.secid}
+                name={p.name}
+                sub={`${p.secid} · ${formatInt(p.quantity)} шт${p.hasQuote ? "" : " · нет данных"}`}
+                right={formatRub(p.price)}
+                rightSub={`${c.pct != null ? `${formatPct1(c.pct)} · ` : ""}${formatRub(abs, { decimals: 0, signed: true })}`}
+                rightSubClass={toneClass(abs)}
+                divider={i > 0}
+              />
+            );
+          })}
+        </ListCard>
+      )}
+    </div>
   );
 }

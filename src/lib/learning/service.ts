@@ -12,6 +12,7 @@ import { buildPath, currentStep } from "@/lib/learning/path";
 import { grantRewards, type GrantResult, type Reward } from "@/lib/learning/rewards";
 import { examPassed, lessonTestPassed, lessonTestRewardSteps } from "@/lib/learning/scoring";
 import { applyActivity, streakView, type StreakState } from "@/lib/learning/streak";
+import { devBondsUnlocked } from "@/lib/login-code-logging";
 import { dayKeyToDbDate, mskDayKey } from "@/lib/market/time";
 
 type Tx = Prisma.TransactionClient;
@@ -364,6 +365,7 @@ export async function getAssetClassAccess(userId: string) {
     }),
   ]);
   const unlocked = new Set<InstrumentType>(["STOCK", ...unlocks.map((u) => u.assetClass)]);
+  if (devBondsUnlocked()) unlocked.add("BOND"); // DEV_UNLOCK_BONDS — только localhost
   const byLesson = new Map(lessons.map((l) => [l.unlocksAssetClass!, l.title]));
   return { unlocked: [...unlocked], lessonFor: Object.fromEntries(byLesson) as Partial<Record<InstrumentType, string>> };
 }

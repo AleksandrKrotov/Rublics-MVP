@@ -83,3 +83,28 @@ export function checkTestHooks(env: Env = process.env): LoginCodeLoggingCheck {
     ].join("\n"),
   };
 }
+
+/**
+ * DEV_UNLOCK_BONDS=true — облигации открыты без урока (для локальной проверки).
+ * Только локально: на сервере с этим флагом приложение не стартует.
+ */
+export function checkDevUnlockBonds(env: Env = process.env): LoginCodeLoggingCheck {
+  if (env.DEV_UNLOCK_BONDS !== "true") return { enabled: false };
+  const problems = nonLocalProblems(env);
+  if (problems.length === 0) return { enabled: true, ok: true };
+  return {
+    enabled: true,
+    ok: false,
+    error: [
+      "DEV_UNLOCK_BONDS=true разрешён только для локального запуска: облигации откроются всем без урока.",
+      `Причина: ${problems.join("; ")}.`,
+      "На сервере уберите DEV_UNLOCK_BONDS.",
+    ].join("\n"),
+  };
+}
+
+/** Облигации открыты без урока: флаг задан и окружение локальное (повторная проверка, как у LOG_LOGIN_CODES). */
+export function devBondsUnlocked(env: Env = process.env): boolean {
+  const check = checkDevUnlockBonds(env);
+  return check.enabled && check.ok;
+}

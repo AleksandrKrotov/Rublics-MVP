@@ -337,7 +337,8 @@ test.describe.serial("обучение в браузере", () => {
 
       await page.goto("/market/catalog");
       await page.getByRole("button", { name: "Облигации" }).click();
-      await expect(page.getByText("1 облигация")).toBeVisible();
+      // В каталоге — ОФЗ из seed и тестовая облигация
+      await expect(page.getByText(/^\d+ облигаци/)).toBeVisible();
       await expect(page.getByRole("link", { name: /ОФЗ тестовая/ })).toBeVisible();
       await page.goto("/market/favorites");
       await expect(page.getByRole("button", { name: "Облигации" })).toBeEnabled();

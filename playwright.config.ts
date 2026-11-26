@@ -29,7 +29,7 @@ export default defineConfig({
     {
       name: "iphone",
       use: { ...devices["iPhone 17 Pro Max"] },
-      testMatch: ["player-journey.spec.ts", "market-closed.spec.ts", "portfolio-design.spec.ts", "chart.spec.ts", "splash.spec.ts", "learning.spec.ts", "analytics-news.spec.ts"],
+      testMatch: ["player-journey.spec.ts", "market-closed.spec.ts", "portfolio-design.spec.ts", "chart.spec.ts", "splash.spec.ts", "learning.spec.ts", "analytics-news.spec.ts", "orders-bonds.spec.ts"],
     },
   ],
 });

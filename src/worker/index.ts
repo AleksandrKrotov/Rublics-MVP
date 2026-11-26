@@ -1,4 +1,5 @@
-// Фоновый worker (сервис `worker` в compose.yml): котировки и календарь MOEX ISS, бета к индексу, ночной снимок портфелей.
+// Фоновый worker (сервис `worker` в compose.yml): котировки и календарь MOEX ISS, бета к индексу, ночной снимок портфелей,
+// исполнение и истечение отложенных заявок, расписание и начисление выплат по облигациям.
 // Один экземпляр на всё приложение. Запуск локально: pnpm worker
 //
 // Надёжность:
@@ -7,7 +8,10 @@
 //  - задачи не накладываются друг на друга (singleFlight), сбой одной не останавливает остальные;
 //  - перезапуск в любой момент безопасен: снимки идемпотентны, пропущенные дни догоняются по порядку.
 
-import { marketData, rating } from "@/config/economy";
+import { bonds, marketData, orders, rating } from "@/config/economy";
+import { processPayouts } from "@/lib/bonds/payouts";
+import { syncBondSchedules } from "@/lib/bonds/schedule";
+import { executePendingOrders, expireOrders } from "@/lib/trading/orders";
 import { createPrismaClient } from "@/lib/db-client";
 import { readCalendar } from "@/lib/market/calendar-store";
 import { dueTasks } from "@/lib/market/refresh";
@@ -71,6 +75,24 @@ const calendarTick = singleFlight("календарь", () => syncCalendar(db));
 const betaTick = singleFlight("бета", () => syncBeta(db));
 
 /**
+ * Отложенные заявки: истечение — всегда (резерв возвращается), исполнение — только во время торгов
+ * (executePendingOrders сам проверяет расписание) по последней цене из БД.
+ */
+const ordersTick = singleFlight("заявки", async () => {
+  const now = new Date();
+  const expired = await expireOrders(db, now);
+  const { filled, rejected } = await executePendingOrders(db, now);
+  if (expired || filled || rejected) log(`заявки: исполнено ${filled}, отклонено ${rejected}, истекло ${expired}`);
+});
+
+/** Облигации: расписание выплат из ISS (раз в bonds.scheduleRefreshHours), затем начисление наступивших выплат. */
+const bondsTick = singleFlight("выплаты по облигациям", async () => {
+  await syncBondSchedules(db, new Date(), log);
+  const credited = await processPayouts(db, new Date());
+  if (credited) log(`выплаты по облигациям: начислено ${credited}`);
+});
+
+/**
  * Снимки портфелей: после 00:30 МСК — за вчера. Если worker не работал,
  * догоняем пропущенные дни по порядку (от старых к новым), чтобы доходность дня
  * считалась от предыдущего снимка.
@@ -96,6 +118,8 @@ async function main() {
   await Promise.all([quotesTask(), barsTask()]);
   await snapshotTick();
   await betaTick(); // после свечей: бета считается по дневным свечам из БД
+  await bondsTick();
+  await ordersTick();
 
   const timers = [
     setInterval(marketTick, 60_000),
@@ -103,6 +127,8 @@ async function main() {
     setInterval(calendarTick, marketData.calendarCheckMinutes * 60_000),
     setInterval(snapshotTick, 60_000),
     setInterval(betaTick, 60 * 60_000),
+    setInterval(ordersTick, orders.checkSeconds * 1000),
+    setInterval(bondsTick, bonds.payoutCheckMinutes * 60_000),
   ];
 
   const stop = async (signal: string) => {

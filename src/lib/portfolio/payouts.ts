@@ -1,9 +1,7 @@
-// Выплаты по бумагам (дивиденды, купоны) для Аналитики. Движка начислений пока нет — функции
-// уже читают те таблицы, куда он будет писать, поэтому экран подключится без переделок:
-//  - начисление игроку — запись журнала source = PAYOUT, refType = тип выплаты ("DIVIDEND" | "COUPON" |
+// Выплаты по бумагам для Аналитики. Начисляет движок облигаций (src/lib/bonds/payouts.ts); дивиденды пока не начисляются.
+//  - начисление игроку — запись журнала source = PAYOUT, refType = тип выплаты ("COUPON" | "AMORTIZATION" |
 //    "REDEMPTION", как PayoutType), refId = InstrumentPayout.id, idempotencyKey = `payout:<payoutId>`;
-//  - расписание выплат — InstrumentPayout (recordDate — отсечка, payDate — день выплаты, amountPerUnit — на 1 бумагу).
-// Пока обе таблицы пустые: на экране 0 и «Выплат пока нет».
+//  - расписание выплат — InstrumentPayout (recordDate — фиксация, payDate — день выплаты, amountPerUnit — на 1 бумагу).
 
 import type { Db } from "@/lib/db-client";
 import { mskDayKey } from "@/lib/market/time";
@@ -16,7 +14,8 @@ export async function receivedPayouts(db: Db, portfolioId: string, from: Date, t
     _sum: { amount: true },
   });
   const sum = (type: string) => Number(rows.find((r) => r.refType === type)?._sum.amount ?? 0);
-  return { dividends: sum("DIVIDEND"), coupons: sum("COUPON") + sum("REDEMPTION") };
+  // Погашение и амортизация — возврат номинала, не доход: они идут в «деньги от сделок» класса облигаций (analytics.ts)
+  return { dividends: sum("DIVIDEND"), coupons: sum("COUPON"), principal: sum("AMORTIZATION") };
 }
 
 export type UpcomingPayout = {

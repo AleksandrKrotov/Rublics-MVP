@@ -1,4 +1,4 @@
-import { checkLoginCodeLogging, checkTestHooks } from "@/lib/login-code-logging";
+import { checkDevUnlockBonds, checkLoginCodeLogging, checkTestHooks } from "@/lib/login-code-logging";
 
 /**
  * Вызывается один раз при старте сервера Next.js, до приёма запросов.
@@ -7,7 +7,7 @@ import { checkLoginCodeLogging, checkTestHooks } from "@/lib/login-code-logging"
 export function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  for (const check of [checkLoginCodeLogging(), checkTestHooks()]) {
+  for (const check of [checkLoginCodeLogging(), checkTestHooks(), checkDevUnlockBonds()]) {
     if (check.enabled && !check.ok) {
       console.error(`\n✖ Сервер не запущен.\n${check.error}\n`);
       process.exit(1);

@@ -9,13 +9,15 @@ import type { MarketCalendar } from "@/lib/market/schedule";
 import { parseMsk } from "@/lib/market/time";
 
 const ISS = "https://iss.moex.com/iss";
-const SHARES = `${ISS}/engines/stock/markets/shares`;
+/** Рынок ISS по классу бумаги: акции — shares, облигации — bonds. */
+export type IssMarket = "shares" | "bonds";
+const marketUrl = (market: IssMarket) => `${ISS}/engines/stock/markets/${market}`;
 /** Защита от бесконечного листания, если ISS начнёт отдавать одно и то же. */
 const MAX_CANDLE_PAGES = 20;
 
 type IssTable = { columns: string[]; data: unknown[][] };
 
-async function issGet(url: string): Promise<Record<string, unknown>> {
+export async function issGet(url: string): Promise<Record<string, unknown>> {
   // Только issFetch: доверие к сертификату Минцифры — лишь для iss.moex.com (iss-tls.ts)
   const res = await issFetch(url, {
     headers: { "User-Agent": "rublics-mvp" },
@@ -78,7 +80,27 @@ export type IssQuote = {
   valueToday: number | null;
   /** Капитализация выпуска, ₽. */
   capitalization: number | null;
+  /** Облигации: номинал, НКД на штуку (₽), купон % годовых, дата погашения (YYYY-MM-DD). Цены у облигаций в ISS — % от номинала. */
+  faceValue: number | null;
+  accruedInt: number | null;
+  couponPercent: number | null;
+  matDate: string | null;
 };
+
+const dayStr = (v: unknown) => {
+  const s = str(v);
+  return s && /^\d{4}-\d{2}-\d{2}$/.test(s) && s !== "0000-00-00" ? s : null;
+};
+
+/**
+ * Облигация: цены ISS (% от номинала) → ₽ за штуку по текущему номиналу.
+ * Нет номинала — цен нет (лучше «нет данных», чем неверная цена). Изменение в % не меняется.
+ */
+export function bondQuoteToRub(q: IssQuote): IssQuote {
+  const f = q.faceValue;
+  const rub = (v: number | null) => (v == null || f == null ? null : Math.round(((v * f) / 100) * 1e6) / 1e6);
+  return { ...q, last: rub(q.last), prevClose: rub(q.prevClose), bid: rub(q.bid), offer: rub(q.offer), capitalization: null };
+}
 
 /** Целое число ≥ 0 (объёмы, лоты); иначе null. */
 const count = (v: unknown) => {
@@ -140,18 +162,23 @@ export function parseQuotes(json: Record<string, unknown>): IssQuote[] {
       offerDepthLots: count(m.OFFERDEPTHT),
       valueToday: amount(m.VALTODAY),
       capitalization: price(m.ISSUECAPITALIZATION),
+      faceValue: price(s.FACEVALUE),
+      accruedInt: amount(s.ACCRUEDINT),
+      couponPercent: amount(s.COUPONPERCENT),
+      matDate: dayStr(s.MATDATE),
     });
   }
   return out;
 }
 
 /** Текущие данные по списку бумаг одного режима торгов (один запрос). */
-export async function fetchQuotes(board: string, secids: string[]): Promise<IssQuote[]> {
+export async function fetchQuotes(board: string, secids: string[], market: IssMarket = "shares"): Promise<IssQuote[]> {
   if (secids.length === 0) return [];
   const url =
-    `${SHARES}/boards/${board}/securities.json?iss.meta=off&iss.only=securities,marketdata` +
+    `${marketUrl(market)}/boards/${board}/securities.json?iss.meta=off&iss.only=securities,marketdata` +
     `&securities=${secids.map(encodeURIComponent).join(",")}`;
-  return parseQuotes(await issGet(url));
+  const quotes = parseQuotes(await issGet(url));
+  return market === "bonds" ? quotes.map(bondQuoteToRub) : quotes;
 }
 
 export type IssInterval = "M10" | "H1" | "D1";
@@ -185,12 +212,13 @@ export async function fetchCandles(
   interval: IssInterval,
   from: string,
   till?: string,
+  market: IssMarket = "shares",
 ): Promise<{ candles: IssCandle[]; skipped: number }> {
   const candles: IssCandle[] = [];
   let skipped = 0;
   for (let start = 0, page = 0; page < MAX_CANDLE_PAGES; page++) {
     const url =
-      `${SHARES}/boards/${board}/securities/${encodeURIComponent(secid)}/candles.json` +
+      `${marketUrl(market)}/boards/${board}/securities/${encodeURIComponent(secid)}/candles.json` +
       `?iss.meta=off&interval=${ISS_INTERVAL[interval]}&from=${from}${till ? `&till=${till}` : ""}&start=${start}`;
     const list = rows((await issGet(url)).candles);
     for (const r of list) {

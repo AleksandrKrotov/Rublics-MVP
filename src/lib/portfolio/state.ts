@@ -4,6 +4,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import type { InstrumentType } from "@/generated/prisma/enums";
 import type { Db } from "@/lib/db-client";
+import { RESERVE_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -20,6 +21,7 @@ export type HoldingState = {
 };
 
 export type PortfolioState = {
+  /** Рублики: свободные + в заявках на покупку. */
   cash: Prisma.Decimal;
   holdings: HoldingState[];
   positionsValue: Prisma.Decimal;
@@ -57,7 +59,8 @@ export async function portfolioStateAt(db: Db, portfolioId: string, at: Date): P
   const cash =
     (
       await db.ledgerEntry.aggregate({
-        where: { portfolioId, currency: "RUBLIK", createdAt: { lt: at } },
+        // Рублики портфеля = свободные + в заявках: записи резерва не уменьшают стоимость
+        where: { portfolioId, currency: "RUBLIK", createdAt: { lt: at }, source: { notIn: RESERVE_RUBLIK_SOURCES } },
         _sum: { amount: true },
       })
     )._sum.amount ?? ZERO;
