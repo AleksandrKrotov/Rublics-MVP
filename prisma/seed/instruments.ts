@@ -8,25 +8,25 @@ export type InstrumentSeed = {
   board: string;
   name: string;
   shortName: string;
-  sector: string;
 };
 
+// Сектор акции — из карточки компании (src/content/companies, поле sector), seed кладёт его в Instrument.sector
 export const instruments: InstrumentSeed[] = [
-  { secid: "SBER", board: "TQBR", name: "Сбербанк", shortName: "Сбер", sector: "Финансы" },
-  { secid: "ROSN", board: "TQBR", name: "Роснефть", shortName: "Роснефть", sector: "Нефть и газ" },
-  { secid: "LKOH", board: "TQBR", name: "Лукойл", shortName: "Лукойл", sector: "Нефть и газ" },
-  { secid: "GAZP", board: "TQBR", name: "Газпром", shortName: "Газпром", sector: "Нефть и газ" },
-  { secid: "SIBN", board: "TQBR", name: "Газпром нефть", shortName: "Газпромнефть", sector: "Нефть и газ" },
-  { secid: "NVTK", board: "TQBR", name: "Новатэк", shortName: "Новатэк", sector: "Нефть и газ" },
-  { secid: "GMKN", board: "TQBR", name: "Норникель", shortName: "Норникель", sector: "Металлы и добыча" },
-  { secid: "PLZL", board: "TQBR", name: "Полюс", shortName: "Полюс", sector: "Металлы и добыча" },
-  { secid: "YDEX", board: "TQBR", name: "Яндекс", shortName: "Яндекс", sector: "IT" },
-  { secid: "TATN", board: "TQBR", name: "Татнефть", shortName: "Татнефть", sector: "Нефть и газ" },
+  { secid: "SBER", board: "TQBR", name: "Сбербанк", shortName: "Сбер" },
+  { secid: "ROSN", board: "TQBR", name: "Роснефть", shortName: "Роснефть" },
+  { secid: "LKOH", board: "TQBR", name: "Лукойл", shortName: "Лукойл" },
+  { secid: "GAZP", board: "TQBR", name: "Газпром", shortName: "Газпром" },
+  { secid: "SIBN", board: "TQBR", name: "Газпром нефть", shortName: "Газпромнефть" },
+  { secid: "NVTK", board: "TQBR", name: "Новатэк", shortName: "Новатэк" },
+  { secid: "GMKN", board: "TQBR", name: "Норникель", shortName: "Норникель" },
+  { secid: "PLZL", board: "TQBR", name: "Полюс", shortName: "Полюс" },
+  { secid: "YDEX", board: "TQBR", name: "Яндекс", shortName: "Яндекс" },
+  { secid: "TATN", board: "TQBR", name: "Татнефть", shortName: "Татнефть" },
 ];
 
 // Облигации: ОФЗ (режим TQOB). Номинал, НКД, купон и погашение — из ISS (worker), расписание выплат — bondization.
 // Корпоративные облигации добавляются сюда же (board — режим торгов, например TQCB), без правок кода.
-export type BondSeed = InstrumentSeed & { isOfz: boolean };
+export type BondSeed = InstrumentSeed & { sector: string; isOfz: boolean };
 
 export const bonds: BondSeed[] = [
   { secid: "SU26238RMFS4", board: "TQOB", name: "ОФЗ 26238", shortName: "ОФЗ 26238", sector: "Гособлигации", isOfz: true },

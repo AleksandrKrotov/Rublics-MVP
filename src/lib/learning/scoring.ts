@@ -1,50 +1,36 @@
-// Сколько дают тест и экзамен. Числа — из economy.ts (learning). Чистые функции.
+// Сколько дают шаги дорожки и когда тест сдан. Числа — из economy.ts (learning, levels). Чистые функции.
+// XP за шаг — только за первое прохождение (ключ идемпотентности в журнале, см. service.ts):
+//  - тест урока: xpPerCorrect за каждый верный ответ первой завершённой попытки (до +50);
+//  - тест блока: blockTest.xp за первую сдачу;
+//  - финальный тест: exam.xp и exam.rubliks за первую сдачу;
+//  - квест: completeXp + bestXp[тип] за каждое лучшее решение — за первое прохождение до конца.
 
 import { learning, levelForXp, levels } from "@/config/economy";
 
-/**
- * Ступени награды за тест урока — по лучшему результату. Каждая ступень — своя запись журнала
- * с ключом идемпотентности, поэтому пересдача доначисляет только недостающие ступени,
- * а параллельные запросы их не задваивают.
- *  - `xp:<n>` — 10 XP за n-й верный ответ (n = 1…total);
- *  - `perfect` — +20 XP, только за 5/5 с первой попытки;
- *  - `pass` — монеты за сдачу (верных ≥ порога), `pass_bonus` — бонус монет за долю верных ≥ порога.
- * Ключ в журнале: `lesson_test_<step>:<lessonId>` (см. service.ts).
- */
-export type TestRewardStep = { step: string; currency: "XP" | "COIN"; amount: number };
-
-export function lessonTestRewardSteps(correct: number, total: number, firstAttempt: boolean): TestRewardStep[] {
-  const t = learning.lessonTest;
-  const steps: TestRewardStep[] = [];
-  for (let n = 1; n <= correct; n++) steps.push({ step: `xp:${n}`, currency: "XP", amount: t.xpPerCorrect });
-  if (firstAttempt && total > 0 && correct === total) steps.push({ step: "perfect", currency: "XP", amount: t.perfectFirstTryBonusXp });
-  if (lessonTestPassed(correct)) {
-    steps.push({ step: "pass", currency: "COIN", amount: t.coinsOnPass });
-    if (total > 0 && correct / total >= t.coinsBonusThreshold) steps.push({ step: "pass_bonus", currency: "COIN", amount: t.coinsBonus });
-  }
-  return steps;
+/** Сколько верных нужно для сдачи (80% с округлением вверх: 4 из 5, 8 из 10, 12 из 15). */
+export function passNeed(total: number) {
+  return Math.ceil(total * learning.passShare - 1e-9);
 }
 
-/** Сколько XP за тест положено всего при таком лучшем результате (максимум — 70 за 5/5 с первой попытки). */
-export function lessonTestXp(correct: number, total: number, firstAttempt: boolean) {
-  return lessonTestRewardSteps(correct, total, firstAttempt)
-    .filter((s) => s.currency === "XP")
-    .reduce((sum, s) => sum + s.amount, 0);
+export function testPassed(correct: number, total: number) {
+  return total > 0 && correct >= passNeed(total);
 }
 
-export function lessonTestPassed(correct: number) {
-  return correct >= learning.lessonTest.passCorrect;
+/** XP за тест урока: только за первую завершённую попытку. */
+export function lessonTestXp(correct: number, firstAttempt: boolean) {
+  return firstAttempt ? Math.max(0, correct) * learning.lessonTest.xpPerCorrect : 0;
 }
 
-/** Монеты за сдачу теста (+бонус при доле верных ≥ порога). */
-export function lessonTestPassCoins(correct: number, total: number) {
-  return lessonTestRewardSteps(correct, total, false)
-    .filter((s) => s.currency === "COIN")
-    .reduce((sum, s) => sum + s.amount, 0);
+/** Максимум XP за тест урока (для подписей «до +50 XP»). */
+export function lessonTestMaxXp(questions: number = learning.lessonTest.questions) {
+  return questions * learning.lessonTest.xpPerCorrect;
 }
 
-export function examPassed(correct: number, total: number) {
-  return total > 0 && correct / total >= learning.exam.passShare;
+export type QuestType = keyof typeof learning.quest.bestXp;
+
+/** XP за квест: за прохождение и за каждое лучшее решение. */
+export function questXp(type: QuestType, best: number) {
+  return learning.quest.completeXp + Math.max(0, best) * learning.quest.bestXp[type];
 }
 
 /** Награды за уровни, пройденные при переходе с `from` на `to` (рамки и рублики). */

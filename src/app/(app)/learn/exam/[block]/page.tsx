@@ -1,47 +1,45 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { QuizRunner } from "@/components/learning/quiz-runner";
-import { BackButton } from "@/components/market/ui";
+import { TestCover } from "@/components/learning/test-cover";
 import { learning } from "@/config/economy";
-import { formatRub } from "@/lib/format";
-import { getLearningOverview } from "@/lib/learning/service";
+import { formatInt, plural } from "@/lib/format";
+import { passNeed } from "@/lib/learning/scoring";
+import { getExam } from "@/lib/learning/service";
 import { requireReadyPlayer } from "@/lib/player";
 import { safeDecode } from "@/lib/safe-redirect";
 
-async function Exam({ params }: { params: Promise<{ block: string }> }) {
+async function Exam({ params, searchParams }: { params: Promise<{ block: string }>; searchParams: Promise<{ start?: string }> }) {
   const user = await requireReadyPlayer();
-  const { block: raw } = await params;
-  const { path } = await getLearningOverview(user.id);
-  const block = path.find((b) => b.slug === safeDecode(raw));
-  if (!block?.exam) notFound();
-  if (block.exam.status === "locked") redirect("/learn");
+  const [{ block: raw }, sp] = await Promise.all([params, searchParams]);
+  const data = await getExam(user.id, safeDecode(raw));
+  if (!data) notFound();
+  const { block, exam, questions: n, stepCount } = data;
+  if (exam.status === "locked" || exam.status === "soon") redirect("/learn");
+  if (sp.start === "1") return <QuizRunner kind="EXAM" slug={block.slug} caption={`${exam.title} · ${block.title}`} />;
+  const opens = block.unlocks.map((u) => u.title).join(", ");
   return (
-    <section className="-mt-2 flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <BackButton href="/learn" />
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="m-0 truncate text-[17px] font-bold">Экзамен · {block.title}</h1>
-          <span className="text-[13px] text-t2">
-            Сдан от {Math.round(learning.exam.passShare * 100)}% верных · за первую сдачу +{learning.exam.xp} XP и{" "}
-            {formatRub(learning.exam.rubliks, { decimals: 0 })}
-          </span>
-        </div>
-      </div>
-      <QuizRunner
-        kind="EXAM"
-        slug={block.slug}
-        passCorrect={learning.lessonTest.passCorrect}
-        passShare={learning.exam.passShare}
-      />
-    </section>
+    <TestCover
+      badge={`${block.title} · шаг ${stepCount} из ${stepCount}`}
+      title={`${exam.title} блока`}
+      text={`Вопросы по всем шагам блока «${block.title}». Правильные ответы и разбор покажем после теста.${opens ? ` Сдашь — откроется: ${opens}.` : ""}`}
+      chips={[
+        `${n} ${plural(n, ["вопрос", "вопроса", "вопросов"])}`,
+        `сдан от ${passNeed(n)} верных`,
+        `+${learning.exam.xp} XP и ${formatInt(learning.exam.rubliks)} рубликов`,
+      ]}
+      note="Награда — только за первую сдачу. Пересдавать можно сколько угодно: вопросы и варианты каждый раз в новом порядке."
+      best={exam.best != null ? `Лучший результат: ${Math.round(exam.best * 100)}%` : null}
+      startHref={`/learn/exam/${block.slug}?start=1`}
+    />
   );
 }
 
-/** Экзамен блока: открывается после сдачи тестов всех уроков блока. */
-export default function ExamPage({ params }: PageProps<"/learn/exam/[block]">) {
+/** Финальный тест блока (макеты «9 · Экзамен блока» и «9.1 · Итоги экзамена»). */
+export default function ExamPage({ params, searchParams }: PageProps<"/learn/exam/[block]">) {
   return (
-    <Suspense fallback={<div className="h-96 animate-pulse rounded-[20px] bg-white" />}>
-      <Exam params={params} />
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-3xl bg-white" />}>
+      <Exam params={params} searchParams={searchParams as Promise<{ start?: string }>} />
     </Suspense>
   );
 }

@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { companySectorName } from "../src/content/companies";
 import { achievements } from "./seed/achievements";
 import { bonds, instruments } from "./seed/instruments";
 import { seedLearning } from "./seed/learning";
@@ -18,7 +19,9 @@ async function main() {
   }
 
   for (const i of instruments) {
-    const data = { ...i, type: "STOCK" as const };
+    const sector = companySectorName(i.secid);
+    if (!sector) throw new Error(`seed: у акции ${i.secid} нет карточки с сектором в src/content/companies`);
+    const data = { ...i, sector, type: "STOCK" as const };
     await db.instrument.upsert({ where: { secid: i.secid }, create: data, update: data });
   }
   for (const b of bonds) {

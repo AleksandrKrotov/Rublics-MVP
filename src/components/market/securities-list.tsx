@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { IconSearch, IconSortAsc, IconSortDesc, IconStar } from "@/components/icons";
+import { IconSortAsc, IconSortDesc } from "@/components/icons";
 import { ASSET_CLASSES, ClassChips, EmptyCard, ListCard, SecurityRow, toneClass, type AssetClassId, type ClassAccess } from "@/components/market/ui";
 import { formatPct1, formatRub, plural } from "@/lib/format";
 import type { StockListItem } from "@/lib/market/queries";
@@ -29,57 +29,32 @@ function listPrice(v: number) {
 
 export function SecuritiesList({
   items,
-  mode,
   access,
-  initialQuery = "",
 }: {
   items: StockListItem[];
-  mode: "catalog" | "favorites";
   /** Открытые игроку классы бумаг (акции — всегда). */
   access: ClassAccess;
-  initialQuery?: string;
 }) {
   const [cls, setCls] = useState<AssetClassId>("STOCK");
   const klass = ASSET_CLASSES.find((c) => c.id === cls)!;
-  const [query, setQuery] = useState(initialQuery);
-  const [key, setKey] = useState<SortKey>(mode === "favorites" ? "price" : "name");
+  const [key, setKey] = useState<SortKey>("price");
   const [desc, setDesc] = useState(true);
 
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const list = items.filter(
-      (i) =>
-        (klass.types as readonly string[]).includes(i.type) &&
-        (mode === "catalog" || i.favorite) &&
-        (!q || i.secid.toLowerCase().includes(q) || i.name.toLowerCase().includes(q) || i.shortName.toLowerCase().includes(q)),
-    );
+(i) => (klass.types as readonly string[]).includes(i.type) && i.favorite);
     return sortSecurities(list, key, desc);
-  }, [items, query, mode, key, desc, klass]);
+  }, [items, key, desc, klass]);
 
-  const pick = (k: SortKey) => setKey((cur) => (cur === k && mode === "catalog" ? "name" : k));
+  const pick = (k: SortKey) => setKey(k);
 
   return (
     <>
-      {mode === "catalog" && (
-        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-white px-4 text-t2">
-          <IconSearch size={20} />
-          <input
-            type="search"
-            placeholder="Название или тикер"
-            aria-label="Поиск ценных бумаг"
-            value={query}
-            maxLength={40}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-t2"
-          />
-        </label>
-      )}
-
       <ClassChips
         access={access}
         selected={cls}
         onSelect={setCls}
-        extra={mode === "favorites" ? [{ label: "Группы" }] : undefined}
+        extra={[{ label: "Группы" }]}
       />
 
       <div className="flex items-center justify-between gap-2 px-1">
@@ -121,14 +96,12 @@ export function SecuritiesList({
       {shown.length === 0 ? (
         cls !== "STOCK" && !items.some((i) => (klass.types as readonly string[]).includes(i.type)) ? (
           <EmptyCard title={`${klass.label} открыты`} text="Бумаги этого класса скоро появятся в каталоге" />
-        ) : mode === "favorites" && !query ? (
+        ) : (
           <EmptyCard title="В избранном пусто" text="Отмечай бумаги звёздочкой на их странице">
             <Link href="/market/catalog" className="mx-auto mt-2 text-[15px] font-semibold text-brand">
               Открыть каталог
             </Link>
           </EmptyCard>
-        ) : (
-          <EmptyCard title="Ничего не нашлось" text="Попробуй другое название или тикер" />
         )
       ) : (
         <ListCard>
@@ -138,16 +111,7 @@ export function SecuritiesList({
               href={`/market/${i.secid}`}
               secid={i.secid}
               name={i.name}
-              sub={
-                <span className="inline-flex items-center gap-1">
-                  {i.secid}
-                  {mode === "catalog" && i.favorite && (
-                    <span className="text-brand" aria-label="в избранном">
-                      <IconStar size={12} filled />
-                    </span>
-                  )}
-                </span>
-              }
+              sub={i.secid}
               right={i.quote ? listPrice(Number(i.quote.last)) : "нет данных"}
               rightSub={i.quote?.changePct != null ? formatPct1(i.quote.changePct) : undefined}
               rightSubClass={toneClass(i.quote?.changePct)}

@@ -2,6 +2,7 @@
 // Показатели — МСФО за 2025 год (агрегатор investfuture.ru по отчётам эмитентов),
 // дивиденды — investmint.ru (по раскрытиям эмитентов). Мультипликаторы посчитаны источником по капитализации
 // на дату обновления страницы (24.11.2026). Перед пилотом сверить с отчётами на сайтах эмитентов.
+import { SECTORS } from "./sectors";
 import type { CompanyCard } from "./types";
 
 const bn = 1e9;
@@ -9,6 +10,7 @@ const bn = 1e9;
 export const companies: CompanyCard[] = [
   {
     secid: "SBER",
+    sector: { value: "finance", source: "https://www.moex.com/ru/index/MOEXFN/constituents", verified: false },
     issuer: "ПАО Сбербанк",
     about:
       "Крупнейший банк России: вклады, кредиты и платежи для людей и компаний, а также сервисы экосистемы. Акции торгуются на Московской бирже и входят в индекс МосБиржи.",
@@ -35,6 +37,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "ROSN",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «НК «Роснефть»",
     about:
       "Крупнейшая нефтяная компания России: добывает нефть и газ, перерабатывает их на своих заводах и продаёт топливо через сеть АЗС.",
@@ -68,6 +71,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "LKOH",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «ЛУКОЙЛ»",
     about:
       "Одна из крупнейших частных нефтяных компаний России: добыча и переработка нефти, сеть заправок. Известна регулярными дивидендами.",
@@ -101,6 +105,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "GAZP",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «Газпром»",
     about:
       "Крупнейшая газовая компания России: добывает газ, владеет магистральными газопроводами и продаёт газ в России и за рубежом.",
@@ -124,6 +129,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "SIBN",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «Газпром нефть»",
     about:
       "Нефтяная компания группы «Газпром»: добыча нефти, крупные нефтеперерабатывающие заводы и сеть заправок.",
@@ -157,6 +163,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "NVTK",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «НОВАТЭК»",
     about:
       "Крупнейший независимый производитель природного газа в России. Развивает проекты сжиженного газа (СПГ) в Арктике.",
@@ -190,6 +197,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "GMKN",
+    sector: { value: "metals", source: "https://www.moex.com/ru/index/MOEXMM/constituents", verified: false },
     issuer: "ПАО «ГМК «Норильский никель»",
     about:
       "Мировой лидер по добыче никеля и палладия. Металлы компании нужны для батарей, электроники и автомобилей.",
@@ -216,6 +224,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "PLZL",
+    sector: { value: "metals", source: "https://www.moex.com/ru/index/MOEXMM/constituents", verified: false },
     issuer: "ПАО «Полюс»",
     about:
       "Крупнейший золотодобытчик России с одними из самых больших запасов золота в мире.",
@@ -245,6 +254,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "YDEX",
+    sector: { value: "it", source: "https://www.moex.com/ru/index/MOEXIT/constituents", verified: false },
     issuer: "МКПАО «Яндекс»",
     about:
       "Технологическая компания: поиск, такси, доставка, музыка, облачные сервисы и беспилотные технологии.",
@@ -271,6 +281,7 @@ export const companies: CompanyCard[] = [
   },
   {
     secid: "TATN",
+    sector: { value: "oilgas", source: "https://www.moex.com/ru/index/MOEXOG/constituents", verified: false },
     issuer: "ПАО «Татнефть»",
     about:
       "Нефтяная компания из Татарстана: добыча нефти, нефтепереработка, производство шин и сеть АЗС.",
@@ -312,4 +323,10 @@ export const companies: CompanyCard[] = [
 
 export function getCompanyCard(secid: string) {
   return companies.find((c) => c.secid === secid) ?? null;
+}
+
+/** Название сектора компании (для Instrument.sector в seed); у акции без карточки — null. */
+export function companySectorName(secid: string) {
+  const card = getCompanyCard(secid);
+  return card ? SECTORS[card.sector.value].name : null;
 }

@@ -1,5 +1,5 @@
 // Загрузка и проверка учебного контента из src/content/learning (markdown + JSON).
-// Используется seed'ом (контент → БД) и юнит-тестом. Ошибки — понятным текстом с именем файла.
+// Используется seed'ом (контент → БД), скриптом импорта и юнит-тестом. Ошибки — понятным текстом с именем файла.
 // Формат описан в src/content/learning/README.md.
 
 import fs from "node:fs";
@@ -11,57 +11,284 @@ export const CONTENT_DIR = path.resolve(process.cwd(), "src/content/learning");
 
 const slug = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug: латиница, цифры и дефис");
 const assetClass = z.enum(["BOND", "FUTURE", "CURRENCY"]);
+const short = (max: number) => z.string().min(1).max(max);
+
+// ── course.json ──
+
+const unlockSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("block"), block: slug, title: short(80), text: short(160) }),
+  z.object({ type: z.literal("practice"), title: short(80), text: short(160) }),
+  z.object({ type: z.literal("assetClass"), assetClass, title: short(80), text: short(160) }),
+]);
+export type CourseUnlock = z.infer<typeof unlockSchema>;
+
+const stepSchema = z
+  .object({
+    slug,
+    kind: z.enum(["lesson", "test", "quest"]),
+    /** Для шагов «Скоро» (контента ещё нет) — название из плана методиста. */
+    title: short(100).optional(),
+    soon: z.boolean().default(false),
+  })
+  .refine((s) => !s.soon || s.title, { message: "у шага «Скоро» нужно название (title)" });
 
 const courseSchema = z.object({
   blocks: z
     .array(
       z.object({
         slug,
-        title: z.string().min(1).max(80),
+        title: short(80),
         subtitle: z.string().max(160).optional(),
-        /** Есть ли экзамен в конце блока (файл exams/<slug>.json). */
-        exam: z.boolean(),
-        lessons: z.array(slug).min(1),
+        steps: z.array(stepSchema).min(1),
+        /** Финальный тест блока (файл exams/<slug>.json). soon — в плане, вопросов ещё нет. */
+        exam: z.object({ title: short(80).default("Финальный тест"), soon: z.boolean().default(false) }).optional(),
+        /** Что открывает сданный финальный тест — список «Что открылось» на экране итогов. */
+        unlocks: z.array(unlockSchema).default([]),
       }),
     )
     .min(1),
 });
 
+// ── урок ──
+
 const frontmatterSchema = z.object({
-  title: z.string().min(1).max(100),
+  title: short(100),
   minutes: z.coerce.number().int().min(1).max(60).optional(),
   unlocks: assetClass.optional(),
-  unlockMessage: z.string().min(1).max(300).optional(),
+  unlockMessage: short(300).optional(),
+  /** Мостик к следующему шагу — на экране итогов теста урока. */
+  bridge: short(400).optional(),
 });
+
+// ── визуалы урока (visuals/<slug>.json): номер из строки `::visual N` → рисунок ──
+
+const tone = z.enum(["red", "green", "violet", "gray", "ink"]).optional();
+const visualBase = { title: z.string().max(120).optional(), caption: z.string().max(300).optional(), note: z.string().max(200).optional(), hero: z.boolean().optional() };
+const visualSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("bars"),
+    ...visualBase,
+    /** Горизонтальная линия-ориентир (например, «Твоё начало» на 10 000). */
+    baseline: z.object({ value: z.number(), label: short(60) }).optional(),
+    items: z.array(z.object({ label: short(80), value: z.number(), display: short(40), sub: z.string().max(80).optional(), tone })).min(2).max(6),
+  }),
+  z.object({
+    type: z.literal("change"),
+    ...visualBase,
+    items: z.array(z.object({ label: short(60), from: short(30), to: short(30), tone })).min(1).max(4),
+  }),
+  z.object({
+    type: z.literal("cards"),
+    ...visualBase,
+    badge: z.string().max(40).optional(),
+    items: z.array(z.object({ title: short(80), text: z.string().max(120).optional(), icon: z.string().max(30).optional(), tone })).min(2).max(6),
+  }),
+  z.object({
+    type: z.literal("flow"),
+    ...visualBase,
+    cycle: z.boolean().optional(),
+    center: z.string().max(120).optional(),
+    items: z.array(z.object({ title: short(80), text: z.string().max(120).optional(), tone })).min(2).max(10),
+  }),
+  z.object({
+    type: z.literal("compare"),
+    ...visualBase,
+    middle: z.string().max(60).optional(),
+    columns: z.array(z.object({ title: short(80), items: z.array(short(120)).min(1).max(6), tone })).length(2),
+  }),
+  z.object({
+    type: z.literal("lines"),
+    ...visualBase,
+    labels: z.array(z.string().max(20)).min(2).max(12),
+    series: z.array(z.object({ name: short(40), values: z.array(z.number()).min(2).max(12), tone })).min(1).max(3),
+  }),
+  z.object({
+    type: z.literal("scatter"),
+    ...visualBase,
+    x: short(40),
+    y: short(40),
+    points: z.array(z.object({ label: short(40), x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).min(1).max(6),
+    zone: z.object({ label: short(80), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  }),
+]);
+export type Visual = z.infer<typeof visualSchema>;
+const visualsSchema = z.record(z.string().regex(/^\d+$/), visualSchema);
+
+// ── вопросы, экран итогов теста ──
 
 const questionSchema = z
   .object({
     id: slug,
-    text: z.string().min(1).max(500),
+    text: short(800),
     tag: z.enum(["theory", "chart"]).default("theory"),
     image: z.string().regex(/^\/learning\/[\w./-]+$/, "картинка — путь от /learning/").optional(),
-    options: z.array(z.string().min(1).max(200)).min(3).max(4),
+    options: z.array(short(300)).min(3).max(4),
     /** Номер верного варианта, с 0. */
     correct: z.number().int().min(0),
-    explanation: z.string().min(1).max(600),
+    explanation: short(1500),
   })
   .refine((q) => q.correct < q.options.length, { message: "correct — номер варианта (с 0), такого варианта нет" });
 
-const testSchema = z.object({ questions: z.array(questionSchema).min(1) });
+const resultText = z.object({ title: short(120), text: short(400) });
+const screenSchema = z.object({
+  /** Тексты экрана итогов. {correct}, {total}, {need} подставляются. perfect — все ответы верные. */
+  result: z.object({ perfect: resultText.optional(), passed: resultText, failed: resultText }),
+  /** «Что повторить»: показываются темы, где были ошибки. steps — шаги дорожки (slug) для ссылок. */
+  hints: z.array(z.object({ questions: z.array(slug).min(1), text: short(200), steps: z.array(slug).min(1) })).default([]),
+  /** Сколько тем показывать (с наибольшим числом ошибок). Без поля — все. */
+  maxHints: z.number().int().min(1).optional(),
+  /** Перемешивать и порядок вопросов (а не только вариантов). */
+  shuffleQuestions: z.boolean().default(false),
+});
+export type TestScreen = z.infer<typeof screenSchema>;
+
+const testSchema = z.object({ questions: z.array(questionSchema).min(1), screen: screenSchema.optional() });
+
+// ── квесты (quests/<slug>.json) ──
+
+const choiceQuestSchema = z.object({
+  type: z.literal("choice"),
+  badge: short(40),
+  title: short(80),
+  description: short(500),
+  rounds: z
+    .array(
+      z.object({
+        label: short(60),
+        title: short(100),
+        text: short(800),
+        question: short(200),
+        options: z
+          .array(z.object({ text: short(200), grade: short(40), best: z.boolean().default(false), why: short(400) }))
+          .min(2)
+          .max(4)
+          .refine((o) => o.filter((x) => x.best).length === 1, { message: "в раунде ровно один лучший вариант (best: true)" }),
+        summary: short(600),
+      }),
+    )
+    .min(1)
+    .max(6),
+  /** Итог по числу лучших вариантов: берётся первый, где best >= min. */
+  results: z.array(z.object({ min: z.number().int().min(0), medal: z.enum(["gold", "silver", "bronze"]), title: short(80), text: short(400) })).min(1),
+  rewind: z
+    .object({
+      title: short(120),
+      text: short(300),
+      columns: z.array(short(40)).length(2),
+      rows: z.array(z.object({ label: short(30), values: z.array(z.number()).length(2) })).min(2).max(6),
+      caption: short(400),
+      takeaway: short(300),
+    })
+    .optional(),
+  nextTime: z.object({ title: short(100), items: z.array(short(200)).min(1), text: short(300) }).optional(),
+  bridge: z.string().max(400).optional(),
+});
+
+const action = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("none") }),
+  z.object({ t: z.literal("all") }),
+  z.object({ t: z.literal("amt"), v: z.number().positive() }),
+  z.object({ t: z.literal("borrowAll"), v: z.number().positive() }),
+  z.object({ t: z.literal("borrow"), v: z.number().positive() }),
+  z.object({ t: z.literal("fee"), v: z.number().positive() }),
+  z.object({ t: z.literal("target"), v: z.number().nonnegative() }),
+]);
+export type StoryAction = z.infer<typeof action>;
+
+const storyQuestSchema = z.object({
+  type: z.literal("story"),
+  ticker: short(12),
+  company: short(40),
+  /** Короткое название в падежах: «Лупа», «в Лупе», «акций Лупы». */
+  names: z.object({ short: short(30), in: short(30), of: short(30) }),
+  title: short(80),
+  description: z.array(short(400)).min(1),
+  coverChat: z.array(short(60)).max(6),
+  note: short(200),
+  startCash: z.number().positive(),
+  /** Цены: старт (до сцены 1) и в день каждой сцены, последняя — цена на день итогов. */
+  prices: z.array(z.number().positive()).min(3),
+  finalDay: z.number().int().positive(),
+  /** Сцена «самого страшного дня» (номер с 1) — в итогах. */
+  worstScene: z.number().int().min(1),
+  colors: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)).default({}),
+  scenes: z
+    .array(
+      z.object({
+        day: z.number().int().positive(),
+        title: short(40),
+        delta: short(40),
+        up: z.boolean(),
+        /** Совет другому (решение не меняет твой счёт). */
+        advice: z.object({ who: short(30), initial: short(2) }).optional(),
+        source: short(60),
+        help: short(200),
+        question: short(200),
+        chat: z.array(z.tuple([short(40), short(300)])).min(1),
+        /** Порядок вариантов на экране (номера из options). */
+        order: z.array(z.number().int().min(0)),
+        options: z
+          .array(
+            z.object({
+              text: short(240),
+              verdict: z.enum(["best", "ok", "trap"]),
+              trap: z.string().max(80),
+              action,
+              reaction: short(300),
+              why: short(600),
+              outcome: z.string().max(300).optional(),
+            }),
+          )
+          .min(2)
+          .max(4)
+          .refine((o) => o.filter((x) => x.verdict === "best").length === 1, { message: "в сцене ровно одно лучшее решение" }),
+      }),
+    )
+    .min(1),
+  whatIf: z.object({
+    prices: z.array(z.number().positive()).length(3),
+    rows: z.array(z.object({ name: short(80), you: z.boolean().optional(), shares: z.number().default(0), cash: z.number().default(0), debt: z.number().default(0) })).min(2),
+    honest: short(500),
+  }),
+  /** Итог по числу лучших решений: первый, где best <= max. */
+  tiers: z.array(z.object({ max: z.number().int().min(0), name: short(60), text: short(400), tone: z.enum(["green", "violet", "red"]) })).min(1),
+  adviceNote: short(300),
+  noTraps: short(300),
+  takeaways: z.array(z.object({ title: short(60), text: short(200) })).min(1),
+  bridge: z.string().max(400).optional(),
+});
+
+const questSchema = z.discriminatedUnion("type", [choiceQuestSchema, storyQuestSchema]);
+export type ChoiceQuest = z.infer<typeof choiceQuestSchema>;
+export type StoryQuest = z.infer<typeof storyQuestSchema>;
+export type Quest = z.infer<typeof questSchema>;
+
+// ── итоговые типы ──
 
 export type ContentQuestion = z.infer<typeof questionSchema>;
-export type ContentLesson = z.infer<typeof frontmatterSchema> & {
+export type ContentStep = {
   slug: string;
+  kind: "lesson" | "test" | "quest";
+  title: string;
+  soon: boolean;
+  minutes?: number;
+  unlocks?: z.infer<typeof assetClass>;
+  unlockMessage?: string;
+  bridge?: string;
   body: string;
+  visuals: Record<string, Visual>;
   questions: ContentQuestion[];
+  screen?: TestScreen;
+  quest?: Quest;
 };
 export type ContentBlock = {
   slug: string;
   title: string;
   subtitle?: string;
   order: number;
-  lessons: ContentLesson[];
-  exam: ContentQuestion[] | null;
+  steps: ContentStep[];
+  exam: { title: string; soon: boolean; questions: ContentQuestion[]; screen?: TestScreen } | null;
+  unlocks: CourseUnlock[];
 };
 
 export { ContentError };
@@ -91,37 +318,97 @@ function uniqueIds(questions: ContentQuestion[], file: string) {
   }
 }
 
+function loadTest(file: string, label: string) {
+  if (!fs.existsSync(file)) throw new ContentError(`нет файла ${label}`);
+  const t = check(testSchema, readJson(file), file);
+  uniqueIds(t.questions, file);
+  const ids = new Set(t.questions.map((q) => q.id));
+  for (const h of t.screen?.hints ?? []) {
+    for (const q of h.questions) if (!ids.has(q)) throw new ContentError(`${file}: в подсказке «${h.text}» вопрос «${q}», такого нет`);
+  }
+  return t;
+}
+
+/** Номера визуалов из строк `::visual N` текста урока. */
+export function visualRefs(body: string) {
+  return [...body.matchAll(/^::visual\s+(\d+)\s*$/gm)].map((m) => m[1]);
+}
+
 /**
- * Весь курс: блоки по порядку, уроки с тестами, экзамены.
+ * Весь курс: блоки по порядку, шаги (уроки с тестами, тесты блока, квесты), финальные тесты.
  * testSize — сколько вопросов в тесте урока (economy.ts: learning.lessonTest.questions).
  */
 export function loadCourse(testSize: number, dir = CONTENT_DIR): ContentBlock[] {
   const courseFile = path.join(dir, "course.json");
   const course = check(courseSchema, readJson(courseFile), courseFile);
-  const lessonSlugs = new Set<string>();
-  return course.blocks.map((b, order) => {
-    const lessons = b.lessons.map((ls) => {
-      if (lessonSlugs.has(ls)) throw new ContentError(`${courseFile}: урок «${ls}» указан дважды`);
-      lessonSlugs.add(ls);
-      const mdFile = path.join(dir, "lessons", `${ls}.md`);
-      if (!fs.existsSync(mdFile)) throw new ContentError(`${courseFile}: нет файла урока lessons/${ls}.md`);
-      const lesson = parseLessonMarkdown(fs.readFileSync(mdFile, "utf8"), mdFile);
-      const testFile = path.join(dir, "tests", `${ls}.json`);
-      if (!fs.existsSync(testFile)) throw new ContentError(`${courseFile}: нет теста tests/${ls}.json`);
-      const { questions } = check(testSchema, readJson(testFile), testFile);
-      if (questions.length !== testSize) {
-        throw new ContentError(`${testFile}: в тесте урока должно быть ${testSize} вопросов, сейчас ${questions.length}`);
+  const stepSlugs = new Set<string>();
+  const blockSlugs = new Set(course.blocks.map((b) => b.slug));
+
+  const blocks = course.blocks.map((b, order) => {
+    const steps = b.steps.map((s): ContentStep => {
+      if (stepSlugs.has(s.slug)) throw new ContentError(`${courseFile}: шаг «${s.slug}» указан дважды`);
+      stepSlugs.add(s.slug);
+      const base = { slug: s.slug, kind: s.kind, soon: s.soon, body: "", visuals: {}, questions: [] };
+      if (s.soon) return { ...base, title: s.title! };
+
+      if (s.kind === "quest") {
+        const file = path.join(dir, "quests", `${s.slug}.json`);
+        if (!fs.existsSync(file)) throw new ContentError(`${courseFile}: нет квеста quests/${s.slug}.json`);
+        const quest = check(questSchema, readJson(file), file);
+        if (quest.type === "story") {
+          if (quest.prices.length !== quest.scenes.length + 1) throw new ContentError(`${file}: цен должно быть на одну больше, чем сцен`);
+          for (const [i, sc] of quest.scenes.entries()) {
+            const ok = sc.order.length === sc.options.length && [...sc.order].sort().every((v, k) => v === k);
+            if (!ok) throw new ContentError(`${file}: сцена ${i + 1} — order должен перечислять все варианты по одному разу`);
+          }
+          if (quest.worstScene > quest.scenes.length) throw new ContentError(`${file}: worstScene больше числа сцен`);
+        }
+        return { ...base, title: s.title ?? quest.title, quest };
       }
-      uniqueIds(questions, testFile);
-      return { slug: ls, ...lesson, questions };
+
+      if (s.kind === "test") {
+        const file = path.join(dir, "tests", `${s.slug}.json`);
+        const t = loadTest(file, `tests/${s.slug}.json (${courseFile})`);
+        if (!s.title) throw new ContentError(`${courseFile}: у теста «${s.slug}» нужно название (title)`);
+        return { ...base, title: s.title, questions: t.questions, screen: t.screen };
+      }
+
+      const mdFile = path.join(dir, "lessons", `${s.slug}.md`);
+      if (!fs.existsSync(mdFile)) throw new ContentError(`${courseFile}: нет файла урока lessons/${s.slug}.md`);
+      const lesson = parseLessonMarkdown(fs.readFileSync(mdFile, "utf8"), mdFile);
+      const testFile = path.join(dir, "tests", `${s.slug}.json`);
+      const t = loadTest(testFile, `tests/${s.slug}.json (${courseFile})`);
+      if (t.questions.length !== testSize) {
+        throw new ContentError(`${testFile}: в тесте урока должно быть ${testSize} вопросов, сейчас ${t.questions.length}`);
+      }
+      const visualsFile = path.join(dir, "visuals", `${s.slug}.json`);
+      const visuals = fs.existsSync(visualsFile) ? check(visualsSchema, readJson(visualsFile), visualsFile) : {};
+      return { ...base, ...lesson, title: s.title ?? lesson.title, questions: t.questions, screen: t.screen, visuals };
     });
-    let exam: ContentQuestion[] | null = null;
+
+    let exam: ContentBlock["exam"] = null;
     if (b.exam) {
-      const examFile = path.join(dir, "exams", `${b.slug}.json`);
-      if (!fs.existsSync(examFile)) throw new ContentError(`${courseFile}: у блока «${b.slug}» exam: true, но нет exams/${b.slug}.json`);
-      exam = check(testSchema, readJson(examFile), examFile).questions;
-      uniqueIds(exam, examFile);
+      if (b.exam.soon) exam = { title: b.exam.title, soon: true, questions: [] };
+      else {
+        const file = path.join(dir, "exams", `${b.slug}.json`);
+        const t = loadTest(file, `exams/${b.slug}.json (${courseFile}: у блока «${b.slug}» есть exam)`);
+        exam = { title: b.exam.title, soon: false, questions: t.questions, screen: t.screen };
+      }
     }
-    return { slug: b.slug, title: b.title, subtitle: b.subtitle, order, lessons, exam };
+    for (const u of b.unlocks) {
+      if (u.type === "block" && !blockSlugs.has(u.block)) throw new ContentError(`${courseFile}: блок «${b.slug}» открывает «${u.block}», такого блока нет`);
+    }
+    if (b.unlocks.length && !b.exam) throw new ContentError(`${courseFile}: открытия у блока «${b.slug}» без финального теста`);
+    return { slug: b.slug, title: b.title, subtitle: b.subtitle, order, steps, exam, unlocks: b.unlocks };
   });
+
+  // Ссылки «Что повторить» — только на существующие шаги
+  for (const b of blocks) {
+    for (const scr of [...b.steps.map((s) => s.screen), b.exam?.screen]) {
+      for (const h of scr?.hints ?? []) {
+        for (const st of h.steps) if (!stepSlugs.has(st)) throw new ContentError(`${courseFile}: подсказка «${h.text}» ведёт на шаг «${st}», такого нет`);
+      }
+    }
+  }
+  return blocks;
 }

@@ -53,3 +53,36 @@ export async function markStoryViewed(userId: string, slug: string) {
     ON CONFLICT DO NOTHING`;
   return { viewed: true };
 }
+
+/** Бумаги, связанные с новостью (карточки в статье), с текущей котировкой. */
+export async function storyInstruments(slug: string) {
+  const rows = await db.newsInstrument.findMany({
+    where: { news: { slug, isActive: true }, instrument: { isActive: true } },
+    select: {
+      instrument: {
+        select: {
+          secid: true,
+          name: true,
+          type: true,
+          maturityDate: true,
+          quote: { select: { last: true, changePct: true } },
+        },
+      },
+    },
+    orderBy: { instrument: { name: "asc" } },
+  });
+  return rows.map(({ instrument: i }) => ({
+    secid: i.secid,
+    name: i.name,
+    type: i.type,
+    maturityDate: i.maturityDate,
+    last: i.quote ? Number(i.quote.last) : null,
+    changePct: i.quote?.changePct != null ? Number(i.quote.changePct) : null,
+  }));
+}
+
+/** Минут чтения: ~180 слов в минуту, не меньше 1. */
+export function readingMinutes(text: string) {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 180));
+}

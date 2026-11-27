@@ -49,10 +49,17 @@ export async function loginCode(email: string): Promise<string> {
   throw new Error(`Нет кода входа для ${email} в логах app`);
 }
 
-/** Вход через интерфейс: почта → код из логов. */
+/** Обе обязательные галочки согласия (вход и /welcome). */
+export async function checkLegalConsent(page: Page) {
+  await page.getByRole("checkbox", { name: "Принимаю Пользовательское соглашение и Политику конфиденциальности" }).click();
+  await page.getByRole("checkbox", { name: "Даю согласие на обработку персональных данных" }).click();
+}
+
+/** Вход через интерфейс: почта и галочки → код из логов. */
 export async function loginViaUi(page: Page, email: string) {
   await page.goto("/login");
-  await page.getByLabel("Почта").fill(email);
+  await page.getByLabel("Электронная почта").fill(email);
+  await checkLegalConsent(page);
   await page.getByRole("button", { name: "Получить код" }).click();
   await expect(page.getByText("Введи код из письма")).toBeVisible();
   const code = await loginCode(email);

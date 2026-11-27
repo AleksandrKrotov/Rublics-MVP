@@ -5,6 +5,7 @@ import {
   BASE,
   callAction,
   captureAction,
+  checkLegalConsent,
   order,
   randomUUID,
   setMarketOpen,
@@ -31,7 +32,7 @@ test.describe("исправления по ревью", () => {
     await expect(page).toHaveURL(/\/welcome/);
     await expect(page.getByRole("heading", { name: "Добро пожаловать!" })).toBeVisible();
     await page.getByText("Мне есть 14 лет").click();
-    await page.getByText("Согласен(на) на обработку моих данных").click();
+    await checkLegalConsent(page);
     await page.getByRole("button", { name: "Продолжить" }).click();
     await expect(page).toHaveURL(/\/onboarding/);
 
@@ -121,7 +122,7 @@ test.describe("исправления по ревью", () => {
       }
     });
     await page.getByText("Мне есть 14 лет").click();
-    await page.getByText("Согласен(на) на обработку моих данных").click();
+    await checkLegalConsent(page);
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === "POST" && Boolean(r.request().headers()["next-action"])),
       page.getByRole("button", { name: "Продолжить" }).click(),

@@ -12,8 +12,10 @@ export function proxy(request: NextRequest) {
   const hasSession = Boolean(getSessionCookie(request));
   const { pathname, search } = request.nextUrl;
   const isLogin = pathname === "/login";
+  // Документы (/legal/*) открываются со страницы входа — без сессии
+  const isPublic = pathname.startsWith("/legal/");
 
-  if (!hasSession && !isLogin) {
+  if (!hasSession && !isLogin && !isPublic) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);

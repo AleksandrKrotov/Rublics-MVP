@@ -1,15 +1,46 @@
 {
   "blocks": [
     {
-      "slug": "basics",
-      "title": "Основы инвестиций",
-      "subtitle": "Что такое биржа, акции и откуда берётся доход",
-      "exam": true,
-      "lessons": [
-        "what-is-exchange",
-        "what-is-stock",
-        "where-income-comes-from",
-        "risk-and-diversification"
+      "slug": "money",
+      "title": "Деньги и инвестиции",
+      "subtitle": "Инфляция, сложный процент, риск, биржа и своя стратегия",
+      "steps": [
+        { "slug": "money-and-inflation", "kind": "lesson" },
+        { "slug": "why-invest", "kind": "lesson" },
+        { "slug": "first-10000", "kind": "quest" },
+        { "slug": "risk-and-return", "kind": "lesson" },
+        { "slug": "money-test", "kind": "test", "title": "Тест «Деньги и инвестиции»" },
+        { "slug": "where-to-buy", "kind": "lesson" },
+        { "slug": "investor-psychology", "kind": "lesson" },
+        { "slug": "everyone-buys", "kind": "quest" },
+        { "slug": "strategy-and-rebalancing", "kind": "lesson" }
+      ],
+      "exam": { "title": "Финальный тест" },
+      "unlocks": [
+        { "type": "block", "block": "stocks", "title": "Блок 2 «Акции»", "text": "Что такое акции, как их выбирать и когда продавать" },
+        { "type": "practice", "title": "Викторины и квесты вне дорожки", "text": "Появятся в разделе «Практика»" }
+      ]
+    },
+    {
+      "slug": "stocks",
+      "title": "Акции",
+      "subtitle": "Доля в бизнесе: как выбирать, когда продавать и что читать в отчётах",
+      "steps": [
+        { "slug": "what-are-stocks", "kind": "lesson", "title": "Что такое акции", "soon": true },
+        { "slug": "stock-types", "kind": "lesson", "title": "Виды акций", "soon": true },
+        { "slug": "stock-risk-and-return", "kind": "lesson", "title": "Риски и доходность", "soon": true },
+        { "slug": "choosing-stocks", "kind": "lesson", "title": "Как выбирать акции", "soon": true },
+        { "slug": "stocks-test", "kind": "test", "title": "Тест", "soon": true },
+        { "slug": "advanced-metrics", "kind": "lesson", "title": "Продвинутые показатели", "soon": true },
+        { "slug": "choosing-stocks-quest", "kind": "quest", "title": "Квест про выбор акций", "soon": true },
+        { "slug": "when-to-sell", "kind": "lesson", "title": "Когда продавать", "soon": true },
+        { "slug": "economy-and-stocks", "kind": "lesson", "title": "Экономика и акции", "soon": true },
+        { "slug": "rate-change-quest", "kind": "quest", "title": "Квест про изменение ставки", "soon": true },
+        { "slug": "reports-and-events", "kind": "lesson", "title": "Отчётность и корпоративные события", "soon": true }
+      ],
+      "exam": { "title": "Финальный тест", "soon": true },
+      "unlocks": [
+        { "type": "assetClass", "assetClass": "BOND", "title": "Облигации", "text": "Начни с ОФЗ: они надёжнее всего" }
       ]
     }
   ]

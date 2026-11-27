@@ -74,7 +74,7 @@ test.describe.serial("аналитика", () => {
     await page.getByRole("button", { name: "Компании" }).click();
     await expect(legend.getByText("Сбербанк")).toBeVisible();
     await page.getByRole("button", { name: "Отрасли" }).click();
-    await expect(legend.getByText("Финансы")).toBeVisible();
+    await expect(legend.getByText("Финансовый сектор")).toBeVisible(); // сектор — из карточки компании
     await page.getByRole("button", { name: "Валюты" }).click();
     await expect(legend).toHaveText(/Рубли\s*100,0%/);
     await expect(page.getByText(/Рубли — 100,0% портфеля\./)).toBeVisible();

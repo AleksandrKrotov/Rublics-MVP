@@ -8,19 +8,19 @@ test.describe.serial("новый игрок", () => {
   test.afterAll(() => setMarketOpen(null));
 
   test("вход по коду → /welcome → тест → ник → покупка → продажа → портфель и операции", async ({ page }) => {
-    // ── Вход: только почта и код, галочек на входе нет ──
+    // ── Вход: почта, две обязательные галочки и код ──
     await page.goto("/market");
     await expect(page).toHaveURL(/\/login\?next=%2Fmarket/);
-    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("checkbox")).toHaveCount(2);
     await loginViaUi(page, email);
 
-    // ── Новый игрок → согласие ──
+    // ── Новый игрок → возраст (согласие с документами уже дано на входе) ──
     await expect(page).toHaveURL(/\/welcome/);
     await expect(page.getByRole("heading", { name: "Добро пожаловать!" })).toBeVisible();
+    await expect(page.getByRole("checkbox")).toHaveCount(1);
     const continueBtn = page.getByRole("button", { name: "Продолжить" });
     await expect(continueBtn).toBeDisabled();
     await page.getByText("Мне есть 14 лет").click();
-    await page.getByText("Согласен(на) на обработку моих данных").click();
     await continueBtn.click();
 
     // ── Тест: 7 вопросов, необязательные пропускаем ──

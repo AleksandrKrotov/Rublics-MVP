@@ -140,6 +140,13 @@ enum QuestionTag {
   CHART // для «Читаю графики как книгу»
 }
 
+/// Тип шага дорожки (строка Lesson): урок с тестом, тест блока, квест.
+enum StepKind {
+  LESSON
+  TEST
+  QUEST
+}
+
 enum AttemptKind {
   TEST
   EXAM
@@ -292,6 +299,7 @@ model User {
   quizRounds        QuizRound[]
   missions          UserMission[]
   activityDays      ActivityDay[]
+  consents          ConsentRecord[]
   achievements      UserAchievement[]
   notifications     Notification[]
   items             UserItem[]
@@ -378,10 +386,10 @@ model Profile {
   showPortfolioStructure Boolean @default(true)
   showShowcase           Boolean @default(true)
 
-  // Регистрация: возраст и согласие на обработку данных
+  // Регистрация: возраст и согласие с документами (кэш; журнал согласий — ConsentRecord)
   ageConfirmedAt    DateTime? // галочка «мне есть 14 лет»
   consentAcceptedAt DateTime?
-  consentVersion    String?
+  consentVersion    String? // = auth.consentVersion, если согласие с текущими документами дано
 
   // Тест после приветствия
   startRoute        StartRoute?
@@ -773,6 +781,7 @@ model LearningBlock {
   subtitle  String?
   hasExam   Boolean    @default(false)
   isActive  Boolean    @default(true) // убран из контента — скрыт, прогресс игроков сохраняется
+  meta      Json? // из course.json: открытия финального теста, «Скоро», тексты экрана итогов и подсказки
   lessons   Lesson[]
   questions Question[] // вопросы экзамена блока
 
@@ -791,6 +800,9 @@ model Lesson {
   isActive          Boolean          @default(true)
   unlocksAssetClass InstrumentType?
   unlockMessage     String?
+  kind              StepKind         @default(LESSON) // урок, тест блока или квест
+  comingSoon        Boolean          @default(false) // шаг в плане курса, контента ещё нет («Скоро»)
+  meta              Json? // визуалы и мостик урока, тексты экрана теста, данные квеста
   questions         Question[]
   progress          LessonProgress[]
 
@@ -958,6 +970,26 @@ model Streak {
   updatedAt     DateTime  @updatedAt
 
   @@map("streaks")
+}
+
+// Юридические документы, с которыми игрок соглашается на входе (/legal/*)
+enum LegalDocument {
+  TERMS // Пользовательское соглашение
+  PRIVACY // Политика конфиденциальности
+  PERSONAL_DATA // Согласие на обработку персональных данных
+}
+
+// Факт согласия: какой документ, какой версии и когда. Одна запись на документ и версию.
+model ConsentRecord {
+  id         String        @id @default(cuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document   LegalDocument
+  version    String
+  acceptedAt DateTime      @default(now())
+
+  @@unique([userId, document, version])
+  @@map("consent_records")
 }
 
 // Дни с учебной активностью: «дней в приложении», стрик, «Вернулся»
@@ -1167,7 +1199,7 @@ model OtpCooldown {
 
 /// Счётчики отправки кодов входа: фиксированные окна по почте и IP (src/lib/otp-send-limit.ts)
 model OtpSendCounter {
-  key         String   // "email:<почта>:<окно, сек>" или "ip:<адрес>:<окно, сек>"
+  key         String // "email:<почта>:<окно, сек>" или "ip:<адрес>:<окно, сек>"
   windowStart DateTime
   count       Int
   expiresAt   DateTime

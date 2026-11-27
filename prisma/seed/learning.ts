@@ -1,10 +1,13 @@
 // Учебный контент из src/content/learning → таблицы LearningBlock / Lesson / Question.
+// Каждый шаг дорожки (урок, тест блока, квест, шаг «Скоро») — строка Lesson с kind; финальный тест — экзамен блока.
 // Идемпотентно: upsert по slug и по id вопросов из контента. Убранное из контента скрывается
 // (isActive = false), а не удаляется — прогресс игроков сохраняется.
 
 import type { PrismaClient } from "../../src/generated/prisma/client";
 import { learning } from "../../src/config/economy";
 import { loadCourse, type ContentQuestion } from "../../src/lib/learning/content";
+
+const KIND = { lesson: "LESSON", test: "TEST", quest: "QUEST" } as const;
 
 /** Вопросы одного теста/экзамена: id в БД — «<владелец>:<id из контента>», варианты — «…:<номер>». */
 async function syncQuestions(
@@ -41,35 +44,50 @@ async function syncQuestions(
 export async function seedLearning(db: PrismaClient) {
   const course = loadCourse(learning.lessonTest.questions);
   const blockSlugs: string[] = [];
-  const lessonSlugs: string[] = [];
+  const stepSlugs: string[] = [];
   let questions = 0;
 
   for (const b of course) {
     blockSlugs.push(b.slug);
-    const bd = { order: b.order, title: b.title, subtitle: b.subtitle ?? null, hasExam: b.exam != null, isActive: true };
+    const meta = {
+      unlocks: b.unlocks,
+      examTitle: b.exam?.title ?? null,
+      examSoon: b.exam?.soon ?? false,
+      screen: b.exam?.screen ?? null,
+    };
+    const bd = { order: b.order, title: b.title, subtitle: b.subtitle ?? null, hasExam: b.exam != null, isActive: true, meta };
     const block = await db.learningBlock.upsert({ where: { slug: b.slug }, create: { slug: b.slug, ...bd }, update: bd });
 
-    for (const [order, l] of b.lessons.entries()) {
-      lessonSlugs.push(l.slug);
+    for (const [order, s] of b.steps.entries()) {
+      stepSlugs.push(s.slug);
+      const sm = {
+        visuals: s.visuals,
+        bridge: s.bridge ?? null,
+        screen: s.screen ?? null,
+        quest: s.quest ?? null,
+      };
       const ld = {
         blockId: block.id,
         order,
-        title: l.title,
-        body: l.body,
-        minutes: l.minutes ?? null,
+        title: s.title,
+        body: s.body,
+        minutes: s.minutes ?? null,
         isActive: true,
-        unlocksAssetClass: l.unlocks ?? null,
-        unlockMessage: l.unlockMessage ?? null,
+        kind: KIND[s.kind],
+        comingSoon: s.soon,
+        meta: sm,
+        unlocksAssetClass: s.unlocks ?? null,
+        unlockMessage: s.unlockMessage ?? null,
       };
-      const lesson = await db.lesson.upsert({ where: { slug: l.slug }, create: { slug: l.slug, ...ld }, update: ld });
-      await syncQuestions(db, { kind: "LESSON_TEST", lessonId: lesson.id, prefix: l.slug }, l.questions);
-      questions += l.questions.length;
+      const lesson = await db.lesson.upsert({ where: { slug: s.slug }, create: { slug: s.slug, ...ld }, update: ld });
+      await syncQuestions(db, { kind: "LESSON_TEST", lessonId: lesson.id, prefix: s.slug }, s.questions);
+      questions += s.questions.length;
     }
-    await syncQuestions(db, { kind: "EXAM", blockId: block.id, prefix: `exam-${b.slug}` }, b.exam ?? []);
-    questions += b.exam?.length ?? 0;
+    await syncQuestions(db, { kind: "EXAM", blockId: block.id, prefix: `exam-${b.slug}` }, b.exam?.questions ?? []);
+    questions += b.exam?.questions.length ?? 0;
   }
 
-  await db.lesson.updateMany({ where: { slug: { notIn: lessonSlugs } }, data: { isActive: false } });
+  await db.lesson.updateMany({ where: { slug: { notIn: stepSlugs } }, data: { isActive: false } });
   await db.learningBlock.updateMany({ where: { slug: { notIn: blockSlugs } }, data: { isActive: false } });
-  return { blocks: course.length, lessons: lessonSlugs.length, questions };
+  return { blocks: course.length, lessons: stepSlugs.length, questions };
 }

@@ -85,6 +85,7 @@ export async function getStockList(userId: string) {
     name: i.name,
     shortName: i.shortName,
     sector: i.sector,
+    maturityDate: i.maturityDate,
     favorite: fav.has(i.id),
     quote: i.quote ? quoteDto(i.quote) : null,
   }));

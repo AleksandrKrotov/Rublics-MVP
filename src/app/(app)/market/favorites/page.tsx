@@ -10,7 +10,7 @@ import { requireReadyPlayer } from "@/lib/player";
 async function Favorites() {
   const user = await requireReadyPlayer();
   const [items, access] = await Promise.all([getStockList(user.id), getAssetClassAccess(user.id)]);
-  return <SecuritiesList items={items} mode="favorites" access={access} />;
+  return <SecuritiesList items={items} access={access} />;
 }
 
 /** «5 · Избранное». */

@@ -113,7 +113,8 @@ export const ASSET_CLASSES = [
 ] as const;
 export type AssetClassId = (typeof ASSET_CLASSES)[number]["id"];
 
-export type ClassAccess = { unlocked: string[]; lessonFor: Partial<Record<string, string>> };
+/** unlockHint — чем открывается закрытый класс: «после урока «…»» или «после финального теста блока «…»». */
+export type ClassAccess = { unlocked: string[]; unlockHint: Partial<Record<string, string>> };
 
 export function ClassChips({
   access,
@@ -130,14 +131,14 @@ export function ClassChips({
     <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Класс бумаг">
       {ASSET_CLASSES.map((c) => {
         const open = access.unlocked.includes(c.id);
-        const lesson = access.lessonFor[c.id];
+        const hint = access.unlockHint[c.id];
         return (
           <button
             key={c.id}
             type="button"
             aria-pressed={selected === c.id}
             disabled={!open}
-            title={open ? undefined : lesson ? `Откроется после урока «${lesson}»` : "Скоро"}
+            title={open ? undefined : hint ? `Откроется ${hint}` : "Скоро"}
             onClick={() => onSelect(c.id)}
             className={cn(
               "flex h-9 flex-none items-center gap-1 rounded-[18px] px-3.5 text-sm font-medium whitespace-nowrap",
