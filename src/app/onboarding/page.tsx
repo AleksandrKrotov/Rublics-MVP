@@ -11,7 +11,7 @@ async function OnboardingGate() {
 
 export default function OnboardingPage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+    <main className="mx-auto flex min-h-app max-w-md flex-col px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
       <Suspense fallback={<div className="mt-16 h-80 animate-pulse rounded-xl bg-muted" />}>
         <OnboardingGate />
       </Suspense>

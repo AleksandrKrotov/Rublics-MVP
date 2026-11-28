@@ -2,6 +2,7 @@
 // Просмотренные — приглушены (data-viewed для тестов и стилей).
 
 import Link from "next/link";
+import { HScroller } from "@/components/h-scroller";
 import { formatDateMsk } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ const ICON = "M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6";
 export function StoryCards({ stories }: { stories: StoryCard[] }) {
   if (stories.length === 0) return null;
   return (
-    <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="list" aria-label="Новости">
+    <HScroller className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" role="list" aria-label="Новости">
       {stories.map((s) => (
         <Link
           key={s.slug}
@@ -37,6 +38,6 @@ export function StoryCards({ stories }: { stories: StoryCard[] }) {
           <span className="relative line-clamp-2 text-xs leading-[1.2] font-bold">{s.title}</span>
         </Link>
       ))}
-    </div>
+    </HScroller>
   );
 }

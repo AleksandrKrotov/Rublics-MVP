@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { auth as authConfig } from "@/config/economy";
 import { LegalConsent, type LegalConsentValue } from "@/components/legal-consent";
 import { authClient } from "@/lib/auth-client";
-import { safeNextPath } from "@/lib/safe-redirect";
+import { safeNextPath, stepWithNext } from "@/lib/safe-redirect";
 import { formatCountdown, maskEmail } from "@/lib/login-format";
 import { secondsFromNow, useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -137,8 +137,10 @@ export function LoginForm() {
       return;
     }
     // Галочки со страницы входа → журнал согласий. Не вышло — /welcome спросит ещё раз.
-    await acceptLoginConsent({ termsAccepted: true, personalDataAccepted: true }).catch(() => null);
-    router.replace(nextPath());
+    const consent = await acceptLoginConsent({ termsAccepted: true, personalDataAccepted: true }).catch(() => null);
+    // Новому игроку ещё нужны /welcome или тест: ссылку, открытую до входа, несём через них
+    const step = consent && consent.ok ? consent.step : null;
+    router.replace(step ? stepWithNext(step, nextPath()) : nextPath());
     router.refresh();
   }
 

@@ -13,13 +13,16 @@ test.describe.serial("экраны Портфеля", () => {
 
     await page.goto("/market");
     const nav = page.getByRole("navigation", { name: "Основная навигация" });
-    await expect(nav.getByRole("link")).toHaveText(["Портфель", "Обучение", "Главная", "Рейтинг", "Профиль"]);
+    // У «Рейтинга» — метка «Скоро»
+    await expect(nav.getByRole("link")).toHaveText(["Портфель", "Обучение", "Главная", "РейтингСкоро", "Профиль"]);
     await expect(nav.getByRole("link", { name: "Портфель" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("Текущий баланс")).toBeVisible();
     await expect(page.getByText("SBER · 3 шт")).toBeVisible();
-    await expect(page.getByText(/за сутки$/)).toBeVisible();
-    await page.getByRole("button", { name: "Всё время" }).click();
+    // По умолчанию — «Всё время»
+    await expect(page.getByRole("button", { name: "Всё время" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText(/за всё время$/)).toBeVisible();
+    await page.getByRole("button", { name: "Сутки" }).click();
+    await expect(page.getByText(/за сутки$/)).toBeVisible();
     await expect(page.getByText("Свободные рублики")).toBeVisible();
 
     // Поиск на Портфеле ведёт в Каталог с запросом; на вложенных экранах меню нет

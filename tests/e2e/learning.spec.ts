@@ -295,7 +295,7 @@ test.describe.serial("обучение", () => {
     await page.goto("/learn");
     await expect(page.getByTestId("block-stocks")).toBeVisible();
     await expect(page.getByText("финальный тест сдан на 80%")).toBeVisible(); // блок 1 свёрнут
-    await expect(page.getByTestId("current-step")).toContainText("Что такое акции");
+    await expect(page.getByTestId("current-step")).toHaveAccessibleName(/Что такое акции/);
     await expect(page.getByText("Откроется после финального теста блока 1")).toHaveCount(0);
     await p.context.close();
   });
@@ -393,6 +393,7 @@ test.describe.serial("обучение в браузере", () => {
     await expect(page.getByRole("navigation", { name: "Основная навигация" }).getByRole("link", { name: "Обучение" })).toHaveAttribute("aria-current", "page");
 
     await page.getByTestId("current-step").click();
+    await page.getByTestId("trail-card").getByRole("link", { name: "Начать" }).click();
     await expect(page.getByRole("heading", { name: "Деньги и инфляция", level: 1 })).toBeVisible();
     await expect(page.getByText("Деньги и инвестиции · урок 1 из 6")).toBeVisible();
     await expect(page.getByRole("region", { name: "Лайфхак" })).toBeVisible();

@@ -190,6 +190,7 @@ function ResultScreen({ answers, onBack }: { answers: Answers; onBack: () => voi
                 answers: normalize(answers),
                 chosenLevel: level,
                 chosenRoute: route,
+                next: new URLSearchParams(window.location.search).get("next"),
               });
               if (result && !result.ok) setError(result.error);
             })

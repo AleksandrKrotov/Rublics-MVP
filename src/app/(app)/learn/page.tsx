@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { IconBolt, IconCheck, IconChevronDown, IconLock, IconTimer, IconTrophy } from "@/components/icons";
+import { IconBolt, IconCheck, IconChevronDown, IconLock, IconTimer } from "@/components/icons";
+import { Trail, type TrailNode } from "@/components/learning/trail";
 import { learning } from "@/config/economy";
 import { formatInt, plural } from "@/lib/format";
 import { activeBlock, examHref, practiceUnlocked, stepHref, type LearningPath, type PathBlock, type PathStep } from "@/lib/learning/path";
@@ -66,78 +67,33 @@ function stepSub(s: PathStep) {
   return s.kind === "LESSON" ? reward(s) : `${KIND_LABEL[s.kind]} · ${reward(s)}`;
 }
 
-// ── Змейка ──
+// ── Змейка: данные узлов, отрисовка и плашки — клиентский компонент Trail ──
 
-const OFFSETS = [0, 59, 84, 59, 0, -59, -84, -59]; // смещения от центра в px макета (ширина 329)
-const W = 329;
-const STEP_Y = 96;
-const CARD_H = 224; // место под карточку текущего шага
-
-type Node = { key: string; x: number; y: number; size: number; current: boolean; href: string | null; label: string; sub: string; locked: boolean; render: React.ReactNode };
-
-function nodeShape(kind: "LESSON" | "TEST" | "QUEST" | "EXAM", status: string, n: number, current: boolean) {
-  const done = status === "passed";
-  const locked = status === "locked" || status === "soon";
-  if (kind === "QUEST") {
-    return (
-      <span className="relative flex size-[60px] items-center justify-center">
-        <span className={cn("flex size-11 rotate-45 items-center justify-center rounded-[14px]", locked ? "bg-hair" : current ? "bg-brand" : "bg-ink")}>
-          <span className={cn("flex -rotate-45", locked ? "text-t2" : "text-white")}>
-            <svg className="ic" width={24} height={24} viewBox="0 0 24 24" aria-hidden>
-              <circle cx="12" cy="12" r="9" />
-              <path d="M15.5 8.5l-2 5-5 2 2-5z" />
-            </svg>
-          </span>
-        </span>
-        {done && (
-          <span className="absolute top-[-4px] left-10 flex size-[22px] items-center justify-center rounded-full border-2 border-white bg-buy text-ink">
-            <IconCheck size={12} />
-          </span>
-        )}
-      </span>
-    );
-  }
-  const round = kind === "LESSON" ? "rounded-full" : "rounded-[20px]";
-  if (current)
-    return <span className={cn("flex size-[68px] items-center justify-center bg-brand text-[26px] font-bold text-white shadow-[0_0_0_6px_#fce2e1]", round)}>{kind === "LESSON" ? n : kind === "EXAM" ? <IconTrophy size={30} /> : <IconTimer size={28} />}</span>;
-  if (done)
-    return (
-      <span className={cn("flex size-[60px] items-center justify-center bg-buy text-ink", round)}>
-        <IconCheck size={28} />
-      </span>
-    );
-  if (locked)
-    return (
-      <span className={cn("flex size-[60px] items-center justify-center bg-hair text-[22px] font-bold text-t2", round, status === "soon" && "border-2 border-dashed border-[#d4d4cf] bg-transparent")}>
-        {kind === "LESSON" ? n : kind === "EXAM" ? <IconTrophy size={26} /> : <IconTimer size={26} />}
-      </span>
-    );
-  // открыт, но не текущий (урок с несданным тестом)
-  return <span className={cn("flex size-[60px] items-center justify-center border-2 border-hair bg-white text-[22px] font-bold", round)}>{kind === "LESSON" ? n : <IconTimer size={26} />}</span>;
-}
-
-function Trail({ block, currentHref }: { block: PathBlock; currentHref: string | null }) {
-  const nodes: Node[] = [];
-  let y = 36;
+function trailNodes(block: PathBlock, currentHref: string | null): TrailNode[] {
+  const nodes: TrailNode[] = [];
   let lessonN = 0;
-  let curIndex = -1;
-  const push = (n: Omit<Node, "x" | "y">) => {
-    const i = nodes.length;
-    nodes.push({ ...n, x: W / 2 + OFFSETS[i % OFFSETS.length], y });
-    if (n.current) curIndex = i;
-    y += n.current ? CARD_H : STEP_Y;
-  };
   for (const s of block.steps) {
     if (s.kind === "LESSON") lessonN++;
     const href = stepHref(s);
-    const current = currentHref === href;
-    const locked = s.status === "locked" || s.status === "soon";
-    push({ key: s.slug, size: current ? 68 : 60, current, href: locked ? null : href, label: s.title, sub: stepSub(s), locked, render: nodeShape(s.kind, s.status, lessonN, current) });
+    const state = s.status === "passed" || s.status === "locked" || s.status === "soon" ? s.status : "open";
+    nodes.push({
+      key: s.slug,
+      kind: s.kind,
+      state,
+      n: lessonN,
+      current: currentHref === href,
+      started: s.status === "attempted" || s.status === "read",
+      label: s.title,
+      sub: stepSub(s),
+      reward: s.kind === "LESSON" ? `Урок · ${reward(s)}` : `${KIND_LABEL[s.kind]} · ${reward(s)}`,
+      lockedText: "Откроется после предыдущего шага",
+      href: state === "locked" || state === "soon" ? null : href,
+    });
   }
   if (block.exam) {
     const href = examHref(block.slug);
-    const current = currentHref === href;
     const st = block.exam.status;
+    const prize = `+${formatInt(learning.exam.rubliks)} рубликов · +${learning.exam.xp} XP`;
     const sub =
       st === "passed"
         ? `Сдан на ${Math.round((block.exam.best ?? 1) * 100)}%`
@@ -146,87 +102,21 @@ function Trail({ block, currentHref }: { block: PathBlock; currentHref: string |
           : st === "open"
             ? `От ${Math.round(learning.passShare * 100)}% · можно пересдать`
             : "Откроется после всех шагов";
-    push({
+    nodes.push({
       key: "exam",
-      size: current ? 68 : 60,
-      current,
-      href: st === "locked" || st === "soon" ? null : href,
+      kind: "EXAM",
+      state: st,
+      n: 0,
+      current: currentHref === href,
+      started: block.exam.best != null,
       label: block.exam.title,
-      sub: `${sub} · +${formatInt(learning.exam.rubliks)} рубликов · +${learning.exam.xp} XP`,
-      locked: st === "locked" || st === "soon",
-      render: nodeShape("EXAM", st, 0, current),
+      sub: `${sub} · ${prize}`,
+      reward: `Финальный тест · ${prize}`,
+      lockedText: "Откроется после всех шагов",
+      href: st === "locked" || st === "soon" ? null : href,
     });
   }
-  const height = y - (nodes.at(-1)?.current ? CARD_H : STEP_Y) + 60;
-  const seg = (a: Node, b: Node) => {
-    const ya = a.y + (a.current ? 0 : 0);
-    const mid = (ya + b.y) / 2;
-    return `M${a.x} ${ya} C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
-  };
-  const doneUpTo = curIndex >= 0 ? curIndex : nodes.findIndex((n) => n.locked) - 1;
-  const solid: string[] = [];
-  const dashed: string[] = [];
-  for (let i = 1; i < nodes.length; i++) (i <= doneUpTo ? solid : dashed).push(seg(nodes[i - 1], nodes[i]));
-  const pct = (x: number) => `${(x / W) * 100}%`;
-
-  return (
-    <div className="relative mx-auto w-full max-w-[329px]" style={{ height }}>
-      <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden>
-        <path d={dashed.join(" ")} fill="none" stroke="#d4d4cf" strokeWidth={4} strokeDasharray="2 10" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-        <path d={solid.join(" ")} fill="none" stroke="#22c55e" strokeWidth={5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <ol className="m-0 list-none p-0">
-        {nodes.map((n) => {
-          const right = n.x <= W / 2; // подпись справа от узла, если он слева или в центре
-          const shape = (
-            <span className="flex items-center justify-center" style={{ width: n.size, height: n.size }}>
-              {n.render}
-            </span>
-          );
-          return (
-            <li key={n.key} data-testid={`trail-${n.key}`} data-locked={n.locked ? "true" : "false"}>
-              <div className="absolute z-[2]" style={{ left: `calc(${pct(n.x)} - ${n.size / 2}px)`, top: n.y - n.size / 2 }}>
-                {n.href && !n.current ? (
-                  <Link href={n.href} aria-label={`${n.label}: ${n.sub}`} className="flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    {shape}
-                  </Link>
-                ) : (
-                  <span aria-label={`${n.label}${n.locked ? " (закрыто)" : ""}`} role="img">
-                    {shape}
-                  </span>
-                )}
-              </div>
-              {!n.current && (
-                <div
-                  className={cn("absolute flex w-[42%] flex-col gap-0.5", right ? "text-left" : "items-end text-right")}
-                  style={right ? { left: `calc(${pct(n.x)} + ${n.size / 2 + 12}px)`, top: n.y - 24 } : { right: `calc(${pct(W - n.x)} + ${n.size / 2 + 12}px)`, top: n.y - 24 }}
-                  aria-hidden
-                >
-                  <span className={cn("text-[14px] leading-tight font-semibold", n.locked && "text-t2")}>{n.label}</span>
-                  <span className="text-[12px] leading-tight text-t2">{n.sub}</span>
-                </div>
-              )}
-              {n.current && n.href && (
-                <Link
-                  href={n.href}
-                  data-testid="current-step"
-                  className="absolute inset-x-4 z-[3] flex h-[122px] flex-col justify-between rounded-[20px] bg-[#fce2e1] p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  style={{ top: n.y + n.size / 2 + 12 }}
-                >
-                  <span aria-hidden className="absolute -top-[7px] size-3.5 rotate-45 rounded-[3px] bg-[#fce2e1]" style={{ left: `calc(${pct(n.x)} - 16px - 7px)` }} />
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-base font-bold">{n.label}</span>
-                    <span className="text-[13px] text-[#3d3d3d]">{n.sub}</span>
-                  </span>
-                  <span className="flex h-11 items-center justify-center rounded-[22px] bg-brand text-[15px] font-semibold text-white">Продолжить</span>
-                </Link>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
+  return nodes;
 }
 
 function stepsDone(b: PathBlock) {
@@ -360,7 +250,7 @@ async function Learning() {
               <i className="block h-full rounded bg-brand" style={{ width: `${(stepsDone(active) / stepsTotal(active)) * 100}%` }} />
             </div>
             <div className="mt-2">
-              <Trail block={active} currentHref={currentHref} />
+              <Trail nodes={trailNodes(active, currentHref)} />
             </div>
           </div>
         )}

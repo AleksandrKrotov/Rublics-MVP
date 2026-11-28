@@ -11,6 +11,7 @@ import type { ScenesQuest } from "@/lib/learning/content";
 import { accountStates, bestCount, sceneTier, scenePrices, scenesSummary, type Account } from "@/lib/learning/quest-scenes";
 import { questReward } from "@/lib/learning/scoring";
 import { cn } from "@/lib/utils";
+import { scrollAppToTop } from "@/lib/scroll-top";
 
 const VC = {
   best: { main: "#22c55e", fg: "#000000", label: "Лучшее решение" },
@@ -129,7 +130,7 @@ export function ScenesQuestRunner({ slug, quest, caption, next }: { slug: string
     setSel(null);
     setFinish(null);
     setError(null);
-    window.scrollTo({ top: 0 });
+    scrollAppToTop();
   };
 
   const submit = async (all: number[]) => {
@@ -211,7 +212,7 @@ export function ScenesQuestRunner({ slug, quest, caption, next }: { slug: string
         return;
       }
       setStep(step + 1);
-      window.scrollTo({ top: 0 });
+      scrollAppToTop();
       if (step === n) void submit(picks);
     };
 

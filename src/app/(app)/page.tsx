@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { HScroller } from "@/components/h-scroller";
 import { IconChevronRight } from "@/components/icons";
 import { DayTimer } from "@/components/home/day-timer";
 import { TradeLeaders } from "@/components/home/trade-leaders";
@@ -204,12 +205,12 @@ async function Home() {
       {sectors.length > 0 && (
         <div className="flex flex-col gap-2">
           <SectionTitle>Секторы компаний</SectionTitle>
-          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4" data-testid="sectors">
+          <HScroller className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4" data-testid="sectors" aria-label="Секторы компаний">
             {sectors.map((s) => (
               <Link
                 key={s.id}
                 href={`/market/catalog?sector=${s.id}`}
-                className="relative flex size-[300px] max-w-[calc(100vw-56px)] flex-none flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="relative flex size-[300px] max-w-[calc(var(--app-w,100vw)-56px)] flex-none flex-col justify-between overflow-hidden rounded-[28px] p-5 text-white outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 style={{ background: SECTORS[s.id].bg }}
               >
                 <svg
@@ -228,7 +229,7 @@ async function Home() {
                 </div>
               </Link>
             ))}
-          </div>
+          </HScroller>
         </div>
       )}
 

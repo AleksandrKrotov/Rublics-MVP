@@ -24,7 +24,7 @@ function changeText(abs: number, pct: number | null, suffix: string) {
 }
 
 export function PortfolioView({ view }: { view: View }) {
-  const [period, setPeriod] = useState<Period>("day");
+  const [period, setPeriod] = useState<Period>("allTime"); // по умолчанию — «Всё время»
   const total = view[period];
   const totalAbs = Number(total.abs);
 

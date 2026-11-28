@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { onboardingInput } from "@/lib/onboarding/input";
 import { computeLevel, computeRoute, validateAnswers } from "@/lib/onboarding/scoring";
 import { requireConsentedPlayer } from "@/lib/player";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 export async function saveOnboarding(raw: z.input<typeof onboardingInput>) {
   // Тест — только после согласия и только один раз (пересмотр профиля — отдельной функцией позже)
@@ -16,7 +17,7 @@ export async function saveOnboarding(raw: z.input<typeof onboardingInput>) {
 
   const parsed = parseInput(onboardingInput, raw);
   if (!parsed.ok) return parsed;
-  const { answers, chosenLevel, chosenRoute } = parsed.data;
+  const { answers, chosenLevel, chosenRoute, next } = parsed.data;
   if (!validateAnswers(answers)) {
     return { ok: false as const, error: "Ответь на обязательные вопросы." };
   }
@@ -39,5 +40,5 @@ export async function saveOnboarding(raw: z.input<typeof onboardingInput>) {
       onboardingDoneAt: new Date(),
     },
   });
-  redirect("/");
+  redirect(safeNextPath(next ?? null));
 }

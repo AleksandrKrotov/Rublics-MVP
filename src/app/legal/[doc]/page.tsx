@@ -17,7 +17,7 @@ export default async function LegalPage({ params }: PageProps<"/legal/[doc]">) {
   const id = legalDocBySlug((await params).doc);
   if (!id) notFound();
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 bg-page px-4 py-6">
+    <main className="mx-auto flex min-h-app max-w-md flex-col gap-4 bg-page px-4 py-6">
       <Link href="/login" className="self-start text-[15px] font-semibold underline underline-offset-[3px]">
         Ко входу
       </Link>

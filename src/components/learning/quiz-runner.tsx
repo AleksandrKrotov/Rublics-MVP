@@ -7,6 +7,7 @@ import { BottomBar, CloseLink, Disclaimer, Segments, primaryBtn, whiteBtn } from
 import { learning } from "@/config/economy";
 import { formatInt, formatRub } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { scrollAppToTop } from "@/lib/scroll-top";
 
 // Тест шага (урока или блока) и финальный тест блока (макеты «9 · Экзамен блока», «9.1 · Итоги экзамена»).
 // Тест шага: вопрос → «Ответить» → верный ответ и разбор → … → итоги. Финальный: ответы без подсказок, разбор — после.
@@ -350,7 +351,7 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
     setChecked(null);
     setView("result");
     setLevelSeen(false);
-    window.scrollTo({ top: 0 });
+    scrollAppToTop();
     void load();
   };
 
@@ -566,13 +567,13 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
       setIndex((i) => i + 1);
       setPicked(null);
       setChecked(null);
-      window.scrollTo({ top: 0 });
+      scrollAppToTop();
       return;
     }
     const r = await post<Result>(`/api/learning/attempts/${attempt!.id}/finish`);
     setResult(r);
     setView("result");
-    window.scrollTo({ top: 0 });
+    scrollAppToTop();
   }
 
   const next_ = async () => {

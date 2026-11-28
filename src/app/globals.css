@@ -250,3 +250,227 @@
     width: 100%;
   }
 }
+
+/* Дорожка «Тропа»: при первом заходе текущий шаг один раз подсвечивается */
+.trail-hint {
+  animation: trail-hint 1.2s ease-in-out 3;
+}
+@keyframes trail-hint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(231 76 60 / 0);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgb(231 76 60 / 0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trail-hint {
+    animation: none;
+    box-shadow: 0 0 0 10px rgb(231 76 60 / 0.2);
+  }
+}
+
+/* Горизонтальные ленты (HScroller): стрелки «‹ ›» — только на устройствах с мышью */
+.hscroll[data-dragging="true"] {
+  cursor: grabbing;
+  user-select: none;
+}
+.hscroll-arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hscroll-arrow {
+    position: absolute;
+    top: 50%;
+    z-index: 5;
+    display: flex;
+    width: 36px;
+    height: 36px;
+    transform: translateY(-50%);
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgb(0 0 0 / 0.15);
+    color: #000;
+    font-size: 24px;
+    line-height: 1;
+    padding-bottom: 3px;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .hscroll-arrow:disabled {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hscroll-arrow-prev {
+    left: -8px;
+  }
+  .hscroll-arrow-next {
+    right: -8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hscroll-arrow {
+    transition: none;
+  }
+}
+
+/*
+ * Рамка телефона на широком экране (макет «19», src/components/device-frame.tsx).
+ * На телефоне обёртки — display: contents, декор скрыт: всё как раньше.
+ * Высота «экрана приложения» — переменная --app-h (утилита min-h-app вместо min-h-app),
+ * ширина — --app-w (вместо 100vw).
+ */
+@utility min-h-app {
+  min-height: var(--app-h, 100dvh);
+}
+.device-stage,
+.device-phone,
+.device-bezel,
+.device-screen,
+.device-viewport,
+.device-scroll {
+  display: contents;
+}
+.device-bg,
+.device-shadow,
+.device-btn,
+.device-home,
+.device-island {
+  display: none;
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  :root {
+    /* Телефон 421×876 из макета; на невысоком экране — по высоте окна */
+    --phone-h: min(876px, calc(100dvh - 48px));
+    /* экран = телефон − рамка 2+2 − ободок 12+12; окно приложения = экран − строка состояния 46 */
+    --app-h: calc(var(--phone-h) - 28px - 46px);
+    --app-w: 393px;
+  }
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    background: #120e1a;
+  }
+  .device-stage {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #120e1a;
+  }
+  .device-bg {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .device-shadow {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: calc(50% + var(--phone-h) / 2 - 16px);
+    width: 520px;
+    height: 60px;
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  }
+  .device-phone {
+    display: block;
+    position: relative;
+    width: 421px;
+    height: var(--phone-h);
+    flex: none;
+    border-radius: 64px;
+    padding: 2px;
+    background: linear-gradient(145deg, #3a3a40, #0c0c0e 40%, #2a2a2f);
+    box-shadow:
+      0 40px 90px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  .device-bezel {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 62px;
+    background: #050506;
+    padding: 12px;
+  }
+  .device-btn {
+    display: block;
+    position: absolute;
+    width: 4px;
+    background: #26262b;
+  }
+  .device-btn-1 { left: -5px; top: 150px; height: 34px; border-radius: 2px 0 0 2px; }
+  .device-btn-2 { left: -5px; top: 210px; height: 64px; border-radius: 2px 0 0 2px; }
+  .device-btn-3 { left: -5px; top: 290px; height: 64px; border-radius: 2px 0 0 2px; }
+  .device-btn-4 { right: -5px; top: 240px; height: 100px; border-radius: 0 2px 2px 0; }
+  .device-screen {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    width: 393px;
+    height: 100%;
+    margin: 0 auto;
+    padding-top: 46px; /* строка состояния под «островом» */
+    border-radius: 50px;
+    overflow: hidden;
+    background: var(--color-page);
+  }
+  .device-viewport {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    /* containing block для position: fixed внутри приложения */
+    transform: translateZ(0);
+  }
+  .device-scroll {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .device-scroll::-webkit-scrollbar {
+    display: none;
+  }
+  .device-home {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: 7px;
+    width: 134px;
+    height: 5px;
+    margin-left: -67px;
+    border-radius: 3px;
+    background: #000;
+    z-index: 60;
+    pointer-events: none;
+  }
+  .device-island {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 23px;
+    width: 116px;
+    height: 34px;
+    margin-left: -58px;
+    border-radius: 17px;
+    background: #000;
+    z-index: 60;
+    pointer-events: none;
+  }
+}

@@ -27,6 +27,7 @@ export function ConsentForm({ needAge, needConsent }: Props) {
             ageConfirmed: age,
             termsAccepted: consent.terms,
             personalDataAccepted: consent.personalData,
+            next: new URLSearchParams(window.location.search).get("next"),
           });
           if (result && !result.ok) setError(result.error);
         });

@@ -11,6 +11,7 @@ import { formatInt } from "@/lib/format";
 import type { ChoiceQuest } from "@/lib/learning/content";
 import { questReward } from "@/lib/learning/scoring";
 import { cn } from "@/lib/utils";
+import { scrollAppToTop } from "@/lib/scroll-top";
 
 const MEDAL = { gold: { bg: "#f5b50b", label: "Золотой значок" }, silver: { bg: "#c9c9c4", label: "Серебряный значок" }, bronze: { bg: "#c0814a", label: "Бронзовый значок" } };
 
@@ -69,7 +70,7 @@ export function ChoiceQuestRunner({ slug, quest, caption, next }: { slug: string
     setSel(null);
     setFinish(null);
     setError(null);
-    window.scrollTo({ top: 0 });
+    scrollAppToTop();
   };
 
   if (step === 0) {
@@ -106,7 +107,7 @@ export function ChoiceQuestRunner({ slug, quest, caption, next }: { slug: string
       setPicks(all);
       setSel(null);
       setStep(step + 1);
-      window.scrollTo({ top: 0 });
+      scrollAppToTop();
       if (all.length === n) void submit(all);
     };
     return (

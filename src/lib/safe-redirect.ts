@@ -30,3 +30,12 @@ export function safeDecode(value: string): string {
     return value;
   }
 }
+
+/**
+ * Шаг входа (/welcome, /onboarding) с сохранением ссылки, которую игрок открыл до входа:
+ * после шага он вернётся на неё. Главная — без параметра.
+ */
+export function stepWithNext(step: string, next: string | null | undefined): string {
+  const safe = safeNextPath(next ?? null);
+  return safe === "/" ? step : `${step}?next=${encodeURIComponent(safe)}`;
+}

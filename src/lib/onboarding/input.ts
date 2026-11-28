@@ -9,4 +9,6 @@ export const onboardingInput = z.object({
   // Игрок может вручную поменять рассчитанные значения на экране результата
   chosenLevel: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]),
   chosenRoute: z.enum(["CALM", "FAST", "DEEP"]),
+  // Ссылка, открытая до входа: после теста вернёмся на неё
+  next: z.string().max(2048).nullish(),
 });

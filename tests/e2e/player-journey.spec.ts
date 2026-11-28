@@ -47,6 +47,7 @@ test.describe.serial("новый игрок", () => {
     await expect(page.getByText("Быстрый старт").first()).toBeVisible();
     await expect(page.getByText("Ты уже кое-что знаешь об инвестициях")).toBeVisible();
     await page.getByRole("button", { name: "Начать" }).click();
+    // loginViaUi открывает /login без ссылки — после теста Главная
     await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible();
 
     // ── Ник: запрещённый отклоняется, сгенерированный принимается ──

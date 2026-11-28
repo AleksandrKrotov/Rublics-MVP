@@ -31,7 +31,7 @@ async function WelcomeContent() {
 
 export default function WelcomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4 py-10">
+    <main className="mx-auto flex min-h-app max-w-md flex-col justify-center px-4 py-10">
       <Suspense fallback={<div className="h-64 animate-pulse rounded-xl bg-muted" />}>
         <WelcomeContent />
       </Suspense>
