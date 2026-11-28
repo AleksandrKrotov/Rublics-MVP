@@ -1,12 +1,14 @@
 // Шапка профиля и вкладки — макеты «13 · Профиль — Обзор» и «15.5 · Профиль нового игрока».
-// Персонаж, жильё, монеты, лига, «Изменить образ» и «Настройки» — следующие задачи: места-заглушки без чисел.
+// Персонаж, жильё, лига, «Изменить образ» и «Настройки» — следующие задачи: места-заглушки без чисел.
 import Link from "next/link";
+import { CoinBadge } from "@/components/coin-badge";
 import { IconFlame, IconProfile } from "@/components/icons";
 import { levels } from "@/config/economy";
 import { formatDateNumeric, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Header = {
+  coins: number;
   nickname: string;
   joinedAt: Date;
   level: { level: number; title: string; xp: number; levelXp: number; levelNeed: number | null; nextLevelXp: number | null };
@@ -70,14 +72,7 @@ export function ProfileHeader({ data }: { data: Header }) {
           </span>
           <span className="text-[13px] font-semibold">Персонаж и жильё — скоро</span>
         </span>
-        {/* Монеты — место без числа */}
-        <span
-          className="absolute top-3.5 left-4 flex h-11 items-center gap-1.5 rounded-[22px] bg-violet pr-3.5 pl-3 text-sm font-semibold text-white"
-          aria-label="Монеты — скоро"
-        >
-          <span className="size-5 rounded-full border-2 border-white/70" aria-hidden />
-          Монеты
-        </span>
+        <CoinBadge coins={data.coins} className="absolute top-3.5 left-4" />
       </div>
 
       <div className="relative mx-4 -mt-7 flex flex-col gap-3.5 rounded-[28px] bg-white p-4">
@@ -151,16 +146,16 @@ export function ProfileHeader({ data }: { data: Header }) {
   );
 }
 
-export type ProfileTab = "overview" | "portfolio" | "learning";
-const TABS: { id: ProfileTab | "achievements" | "wardrobe"; label: string; href?: string }[] = [
+export type ProfileTab = "overview" | "achievements" | "portfolio" | "learning";
+const TABS: { id: ProfileTab | "wardrobe"; label: string; href?: string }[] = [
   { id: "overview", label: "Обзор", href: "/profile" },
-  { id: "achievements", label: "Достижения" },
+  { id: "achievements", label: "Достижения", href: "/profile/achievements" },
   { id: "portfolio", label: "Портфель", href: "/profile/portfolio" },
   { id: "learning", label: "Обучение", href: "/profile/learning" },
   { id: "wardrobe", label: "Гардероб" },
 ];
 
-/** Вкладки профиля. Достижения и Гардероб — позже («Скоро»). */
+/** Вкладки профиля. Гардероб — позже («Скоро»). */
 export function ProfileTabs({ active }: { active: ProfileTab }) {
   return (
     <nav aria-label="Разделы профиля" className="no-scrollbar -mx-1 mt-4 flex gap-[3px] overflow-x-auto">

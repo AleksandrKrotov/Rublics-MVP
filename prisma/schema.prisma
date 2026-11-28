@@ -1003,7 +1003,7 @@ model ActivityDay {
 }
 
 // ═════════════════════════════ Достижения и уведомления ═════════════════════════════
-// Награда (XP, монеты) берётся из economy.ts по rarity.
+// Награда — монеты по rarity из economy.ts (coins.achievement). Условия — src/lib/achievements/rules.ts.
 
 model Achievement {
   id              String              @id @default(cuid())
@@ -1015,6 +1015,8 @@ model Achievement {
   target          Int? // для прогресса «7/10»
   relatedLessonId String? // мем: кнопка «Разобрать ошибку»
   order           Int                 @default(0)
+  enabled         Boolean             @default(true) // false — функция ещё не готова: не показываем и не выдаём
+  hidden          Boolean             @default(false) // «???» до получения
   users           UserAchievement[]
 
   @@map("achievements")
@@ -1031,6 +1033,7 @@ model UserAchievement {
 
   @@id([userId, achievementId])
   @@unique([userId, showcaseSlot])
+  @@index([achievementId, unlockedAt])
   @@map("user_achievements")
 }
 

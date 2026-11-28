@@ -474,3 +474,19 @@
     pointer-events: none;
   }
 }
+
+/* Тост «Новая ачивка»: выезжает сверху */
+.toast-in {
+  animation: toast-in 0.25s ease-out;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-in {
+    animation: none;
+  }
+}

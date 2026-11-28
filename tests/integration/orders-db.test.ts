@@ -136,7 +136,7 @@ describe.skipIf(!available)("отложенные заявки (БД)", () => {
     const { userId } = await newPlayer();
     const placed = await placeOrder(db, userId, order(stock.secid, "BUY", "LIMIT", 1, "100"), OPEN);
     await setPrice(stock.id, 100, CLOSED);
-    expect(await executePendingOrders(db, CLOSED)).toEqual({ filled: 0, rejected: 0 }); // биржа закрыта — даже не смотрим
+    expect(await executePendingOrders(db, CLOSED)).toEqual({ filled: 0, rejected: 0, filledUserIds: [] }); // биржа закрыта — даже не смотрим
     expect((await db.order.findUniqueOrThrow({ where: { id: placed.orderId } })).status).toBe("NEW");
     // Устаревшие данные во время торгов — тоже нет
     await setPrice(stock.id, 100, new Date(OPEN.getTime() - 60 * 60_000));
@@ -153,7 +153,7 @@ describe.skipIf(!available)("отложенные заявки (БД)", () => {
       executeMarketOrder(db, userId, { secid: stock.secid, side: "BUY", lots: 1, clientOrderId: randomUUID() }, { now: CLOSED }),
     ).rejects.toMatchObject({ code: "MARKET_CLOSED" });
     const placed = await placeOrder(db, userId, order(stock.secid, "BUY", "LIMIT", 2, "100"), CLOSED);
-    expect(await executePendingOrders(db, CLOSED)).toEqual({ filled: 0, rejected: 0 });
+    expect(await executePendingOrders(db, CLOSED)).toEqual({ filled: 0, rejected: 0, filledUserIds: [] });
 
     const state = await getMarketState(db, CLOSED);
     expect(state.open).toBe(false);

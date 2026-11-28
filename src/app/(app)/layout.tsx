@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { AchievementToast } from "@/components/achievements/achievement-toast";
 import { BottomNav } from "@/components/bottom-nav";
 import { SplashScreen } from "@/components/splash/splash-screen";
 import { pendingEntryStep } from "@/lib/player";
@@ -26,6 +27,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <BottomNav />
+      <AchievementToast />
     </>
   );
 }

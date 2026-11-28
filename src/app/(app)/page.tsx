@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { CoinBadge } from "@/components/coin-badge";
 import { HScroller } from "@/components/h-scroller";
 import { IconChevronRight } from "@/components/icons";
 import { DayTimer } from "@/components/home/day-timer";
@@ -13,6 +14,7 @@ import { getLearningOverview, getStreakWeek } from "@/lib/learning/service";
 import { sectorSummaries, tradeLeaders } from "@/lib/market/catalog";
 import { getStockList } from "@/lib/market/queries";
 import { listStories } from "@/lib/news/queries";
+import { getCoins } from "@/lib/achievements/queries";
 import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
 
@@ -269,13 +271,21 @@ async function Home() {
   );
 }
 
+/** Баланс монет в шапке Главной. */
+async function HomeCoins() {
+  const user = await requireReadyPlayer();
+  return <CoinBadge coins={await getCoins(user.id)} />;
+}
+
 /** Главная — макет «7 · Главная». */
 export default function HomePage() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex min-h-10 items-center justify-between pt-2">
         <h1 className="m-0 text-[28px] font-bold">Главная</h1>
-        {/* Здесь будет баланс монет (Wallet.coins) — следующей задачей */}
+        <Suspense fallback={<span className="h-11 w-20 animate-pulse rounded-[22px] bg-white" />}>
+          <HomeCoins />
+        </Suspense>
       </div>
       <Suspense
         fallback={

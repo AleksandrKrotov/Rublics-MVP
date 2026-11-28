@@ -1,4 +1,5 @@
 import { isSameOrigin, jsonError } from "@/lib/api";
+import { checkAchievementsSafe } from "@/lib/achievements/service";
 import { db } from "@/lib/db";
 import { readyPlayerOrResponse } from "@/lib/player";
 import { executeMarketOrder, marketOrderInput, TradeError } from "@/lib/trading/execute";
@@ -34,6 +35,8 @@ export async function POST(request: Request) {
     const result = pending
       ? await placeOrder(db, user.id, pendingOrderInput.parse(body))
       : await executeMarketOrder(db, user.id, marketOrderInput.parse(body));
+    // «Первая сделка», «Страховка», «Не в одной корзине»… — сразу после сделки или заявки
+    if (!result.replayed) await checkAchievementsSafe(db, user.id);
     return Response.json(result, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     if (error instanceof TradeError) {

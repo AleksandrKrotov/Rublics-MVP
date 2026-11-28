@@ -1,6 +1,6 @@
 // Данные профиля (макеты «13», «13.2», «13.3», «15.5»): шапка, статистика, события, портфель, обучение.
 // Только из того, что уже есть: кошелёк XP, серия, прогресс обучения, попытки тестов, сделки, портфель.
-// Монеты, достижения, персонаж и жильё — позже (на экране — места-заглушки).
+// Монеты — Wallet.coins; достижения — src/lib/achievements; персонаж и жильё — позже (места-заглушки).
 import "server-only";
 import { levelForXp, levels, profile as cfg } from "@/config/economy";
 import { db } from "@/lib/db";
@@ -14,15 +14,17 @@ import { portfolioStrengthOf, type StrengthHolding } from "@/lib/profile/strengt
 
 /** Шапка профиля: ник, уровень, XP, серия, дата регистрации. */
 export async function getProfileHeader(userId: string) {
-  const [user, overview, streak] = await Promise.all([
+  const [user, overview, streak, wallet] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: userId },
       select: { publicId: true, createdAt: true, profile: { select: { nickname: true } } },
     }),
     getLearningOverview(userId),
     db.streak.findUnique({ where: { userId }, select: { best: true } }),
+    db.wallet.findUnique({ where: { userId }, select: { coins: true } }),
   ]);
   return {
+    coins: wallet?.coins ?? 0,
     nickname: user.profile?.nickname ?? "",
     publicId: user.publicId,
     joinedAt: user.createdAt,

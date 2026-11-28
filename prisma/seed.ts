@@ -7,6 +7,7 @@ import { bonds, instruments } from "./seed/instruments";
 import { seedLearning } from "./seed/learning";
 import { syncLevels } from "./seed/levels";
 import { seedNews } from "./seed/news";
+import { checkAllPlayers } from "../src/lib/achievements/service";
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -15,7 +16,7 @@ const db = new PrismaClient({
 async function main() {
   // Идемпотентно: upsert по уникальному коду, можно запускать повторно.
   for (const [order, a] of achievements.entries()) {
-    const data = { ...a, target: a.target ?? null, order };
+    const data = { ...a, target: a.target ?? null, enabled: a.enabled ?? true, hidden: a.hidden ?? false, order };
     await db.achievement.upsert({ where: { code: a.code }, create: data, update: data });
   }
 
@@ -44,11 +45,13 @@ async function main() {
   const learning = await seedLearning(db);
   const news = await seedNews(db);
   const relevelled = await syncLevels(db);
+  // Достижения существующим игрокам — по уже сделанному, без тостов (повтор ничего не выдаёт)
+  const awarded = await checkAllPlayers(db, { notify: false });
 
   console.log(
     `seed: ${achievements.length} достижений, ${instruments.length} акций, ${bonds.length} облигаций, ` +
       `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}, ` +
-      `уровень пересчитан у ${relevelled} игрок(ов)`,
+      `уровень пересчитан у ${relevelled} игрок(ов), выдано достижений: ${awarded}`,
   );
 }
 

@@ -11,6 +11,7 @@ import { formatInt, formatMoney, formatOpensAtFull, formatPct, formatPrice, plur
 import { calcTrade, maxBuyLots } from "@/lib/trading/calc";
 import { buyReserve, orderDescription, PRICE_PROBLEM_TEXT, priceProblem, type PendingType } from "@/lib/trading/orders-math";
 import { cn } from "@/lib/utils";
+import { announceAchievements } from "@/lib/achievement-events";
 
 type Side = "BUY" | "SELL";
 type Kind = "MARKET" | PendingType;
@@ -174,6 +175,7 @@ export function TradeForm(props: Props) {
         if (pending) setPlaced({ kind: kind as PendingType, lots, level: level! });
         else setResult(data);
         router.refresh();
+        announceAchievements();
         return;
       }
       const err = data.error ?? {};

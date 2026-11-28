@@ -339,7 +339,7 @@ export async function executeOrder(db: Db, orderId: string, now = new Date()): P
  * окончательная проверка — внутри executeOrder под блокировкой.
  */
 export async function executePendingOrders(db: Db, now = new Date()) {
-  const result = { filled: 0, rejected: 0 };
+  const result = { filled: 0, rejected: 0, filledUserIds: [] as string[] };
   const state = await getMarketState(db, now);
   if (!state.open) return result;
   const candidates = await db.order.findMany({
@@ -350,6 +350,7 @@ export async function executePendingOrders(db: Db, now = new Date()) {
       side: true,
       limitPrice: true,
       triggerPrice: true,
+      portfolio: { select: { userId: true } },
       instrument: { select: { quote: { select: { last: true } } } },
     },
     orderBy: { createdAt: "asc" },
@@ -360,7 +361,10 @@ export async function executePendingOrders(db: Db, now = new Date()) {
     const level = o.type === "LIMIT" ? o.limitPrice : o.triggerPrice;
     if (!last || !level || !shouldTrigger(o.type as PendingType, o.side, level.toString(), last.toString())) continue;
     const outcome = await executeOrder(db, o.id, now);
-    if (outcome === "FILLED") result.filled++;
+    if (outcome === "FILLED") {
+      result.filled++;
+      if (!result.filledUserIds.includes(o.portfolio.userId)) result.filledUserIds.push(o.portfolio.userId);
+    }
     if (outcome === "REJECTED") result.rejected++;
   }
   return result;

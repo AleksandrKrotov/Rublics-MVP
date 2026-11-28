@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { announceAchievements } from "@/lib/achievement-events";
 
 /**
  * «Урок дочитан»: когда низ урока появился на экране — один раз сообщаем серверу.
@@ -18,7 +19,10 @@ export function ReadTracker({ slug, alreadyRead }: { slug: string; alreadyRead: 
       obs.disconnect();
       fetch(`/api/learning/lessons/${encodeURIComponent(slug)}/read`, { method: "POST" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d: { xp: number } | null) => d && d.xp > 0 && setXp(d.xp))
+        .then((d: { xp: number } | null) => {
+          announceAchievements();
+          if (d && d.xp > 0) setXp(d.xp);
+        })
         .catch(() => {});
     });
     obs.observe(ref.current);

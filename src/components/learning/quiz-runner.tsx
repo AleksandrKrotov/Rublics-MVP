@@ -8,6 +8,8 @@ import { learning } from "@/config/economy";
 import { formatInt, formatRub } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { scrollAppToTop } from "@/lib/scroll-top";
+import { announceAchievements } from "@/lib/achievement-events";
+import { CoinIcon } from "@/components/coin-badge";
 
 // Тест шага (урока или блока) и финальный тест блока (макеты «9 · Экзамен блока», «9.1 · Итоги экзамена»).
 // Тест шага: вопрос → «Ответить» → верный ответ и разбор → … → итоги. Финальный: ответы без подсказок, разбор — после.
@@ -33,6 +35,8 @@ type Result = {
   text: string;
   xp: number;
   rubliks: number;
+  /** Монеты за первую сдачу экзамена (в старых итогах поля нет). */
+  coins?: number;
   alreadyRewarded: boolean;
   unlocked: { assetClass: string; message: string } | null;
   opened: Unlock[];
@@ -64,6 +68,7 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message ?? "Не получилось. Попробуй ещё раз.");
+  if (url.endsWith("/finish")) announceAchievements();
   return data as T;
 }
 
@@ -417,16 +422,25 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
           <span className="text-[16px] text-t2">{result.text}</span>
         </div>
 
-        {(result.xp > 0 || result.rubliks > 0) && (
-          <div className="flex gap-3">
+        {(result.xp > 0 || result.rubliks > 0 || (result.coins ?? 0) > 0) && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(100px,1fr))] gap-3" data-testid="result-rewards">
             {result.rubliks > 0 && (
-              <div className="flex min-h-[104px] flex-1 flex-col justify-between gap-1.5 rounded-3xl bg-brand p-4 text-white">
+              <div className="flex min-h-[104px] flex-col justify-between gap-1.5 rounded-3xl bg-brand p-4 text-white">
                 <span className="text-[13px] font-medium opacity-85">Рублики на бирже</span>
                 <span className="text-[24px] leading-none font-bold">+{formatInt(result.rubliks)}</span>
               </div>
             )}
+            {(result.coins ?? 0) > 0 && (
+              <div className="flex min-h-[104px] flex-col justify-between gap-1.5 rounded-3xl bg-violet p-4 text-white" data-testid="result-coins">
+                <span className="text-[13px] font-medium">Монеты</span>
+                <span className="flex items-center gap-2">
+                  <CoinIcon size={28} />
+                  <span className="text-[24px] leading-none font-bold">+{formatInt(result.coins ?? 0)}</span>
+                </span>
+              </div>
+            )}
             {result.xp > 0 && (
-              <div className="flex min-h-[104px] flex-1 flex-col justify-between gap-1.5 rounded-3xl bg-violet p-4 text-white">
+              <div className={cn("flex min-h-[104px] flex-col justify-between gap-1.5 rounded-3xl p-4 text-white", (result.coins ?? 0) > 0 ? "bg-ink" : "bg-violet")}>
                 <span className="text-[13px] font-medium">Опыт</span>
                 <span className="text-[24px] leading-none font-bold">+{result.xp} XP</span>
               </div>
@@ -437,6 +451,7 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
           <span className="-mt-1.5 px-1 text-[12px] leading-snug text-t2">
             {result.alreadyRewarded ? "Награда за этот шаг уже получена: XP начисляется только за первое прохождение." : "Награда начисляется только за первое прохождение."}
             {result.rubliks > 0 && " Рублики — награда за учёбу, в доходность рейтинга не входят."}
+            {(result.coins ?? 0) > 0 && " Монеты пригодятся в гардеробе."}
           </span>
         )}
 

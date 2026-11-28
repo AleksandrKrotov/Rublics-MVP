@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { BottomBar, CloseLink, XpChip, primaryBtn } from "@/components/learning/ui";
 import { cn } from "@/lib/utils";
+import { announceAchievements } from "@/lib/achievement-events";
 
 export const LETTERS = ["А", "Б", "В", "Г"];
 
@@ -25,6 +26,7 @@ export async function finishQuest(slug: string, picks: number[]): Promise<QuestF
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error(data?.error?.message ?? "Не получилось сохранить результат. Попробуй ещё раз.");
+  announceAchievements();
   return data as QuestFinish;
 }
 

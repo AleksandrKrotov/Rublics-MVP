@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { IconBolt, IconCheck, IconChevronDown, IconLock, IconTimer } from "@/components/icons";
+import { IconBolt, IconCheck, IconChevronDown, IconChevronRight, IconLock, IconTimer } from "@/components/icons";
 import { Trail, type TrailNode } from "@/components/learning/trail";
 import { learning } from "@/config/economy";
 import { formatInt, plural } from "@/lib/format";
@@ -11,14 +11,18 @@ import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
 
 // Экран «Обучение» — макет «8 · Обучение — дорожка «Тропа»»: уровень, дорожка текущего блока змейкой,
-// пройденные блоки свёрнуты, следующие — пунктиром, «Практика» (пока «Скоро»). Тост «Новая ачивка» пока не показываем.
+// пройденные блоки свёрнуты, следующие — пунктиром, «Практика» (пока «Скоро»). Карточка уровня ведёт на «Прогресс» (макет «8.1»).
 
 type Overview = Awaited<ReturnType<typeof getLearningOverview>>;
 
 function LevelCard({ level }: { level: Overview["level"] }) {
   const pct = level.levelNeed ? Math.min(100, Math.round((level.levelXp / level.levelNeed) * 100)) : 100;
   return (
-    <div className="flex flex-col gap-3.5 rounded-3xl bg-white p-4" data-testid="level-card">
+    <Link
+      href="/learn/achievements"
+      className="flex flex-col gap-3.5 rounded-3xl bg-white p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      data-testid="level-card"
+    >
       <div className="flex items-center gap-3.5">
         <span className="flex size-14 flex-none items-center justify-center rounded-full bg-brand text-2xl font-bold text-white" aria-hidden>
           {level.level}
@@ -27,6 +31,7 @@ function LevelCard({ level }: { level: Overview["level"] }) {
           <span className="text-[13px] font-medium text-t2">Уровень {level.level}</span>
           <span className="truncate text-xl font-bold">{level.title}</span>
         </div>
+        <IconChevronRight size={20} className="text-t2" />
       </div>
       <div className="flex flex-col gap-1.5">
         <div className="h-2 overflow-hidden rounded bg-hair" role="progressbar" aria-label="Опыт до следующего уровня" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
@@ -43,7 +48,7 @@ function LevelCard({ level }: { level: Overview["level"] }) {
           <span className="text-[13px] text-t2">{formatInt(level.xp)} XP · максимальный уровень</span>
         )}
       </div>
-    </div>
+    </Link>
   );
 }
 

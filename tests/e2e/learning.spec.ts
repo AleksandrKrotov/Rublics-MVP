@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { learning } from "../../src/config/economy";
+import { coins, learning } from "../../src/config/economy";
 import { questReward } from "../../src/lib/learning/scoring";
 import { apiPlayer, BASE, order, setMarketOpen, sql, userIdOf } from "./helpers";
 
@@ -281,7 +281,11 @@ test.describe.serial("обучение", () => {
     }
     const results = await Promise.all(ok.map((a) => p.request.post(`/api/learning/attempts/${a.attemptId}/finish`).then((r) => r.json())));
     expect(results.every((r) => r.passed && r.title === "Блок 1 пройден")).toBe(true);
-    expect(results.filter((r) => r.rubliks === learning.exam.rubliks && r.xp === learning.exam.xp)).toHaveLength(1);
+    expect(results.filter((r) => r.rubliks === learning.exam.rubliks && r.xp === learning.exam.xp && r.coins === coins.examFirstPass)).toHaveLength(1);
+    expect(ledger(p.email, `source = 'EXAM' and currency = 'COIN'`)).toBe(1);
+    // «Выпускник» — за первый сданный экзамен; монеты — экзамен + достижения
+    expect(sql(`select count(*) from user_achievements ua join achievements a on a.id = ua."achievementId"
+      where ua."userId" = '${userIdOf(p.email)}' and a.code = 'graduate' and ua."unlockedAt" is not null`)[0]).toBe("1");
     expect(results[0].opened.map((u: { type: string }) => u.type)).toEqual(["block", "practice"]);
     expect(ledger(p.email, `source = 'EXAM' and currency = 'RUBLIK'`)).toBe(1);
     expect(ledger(p.email, `source = 'EXAM' and currency = 'XP'`)).toBe(1);

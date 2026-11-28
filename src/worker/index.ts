@@ -9,6 +9,7 @@
 //  - перезапуск в любой момент безопасен: снимки идемпотентны, пропущенные дни догоняются по порядку.
 
 import { bonds, marketData, orders, rating } from "@/config/economy";
+import { checkAchievements, checkAllPlayers } from "@/lib/achievements/service";
 import { processPayouts } from "@/lib/bonds/payouts";
 import { syncBondSchedules } from "@/lib/bonds/schedule";
 import { executePendingOrders, expireOrders } from "@/lib/trading/orders";
@@ -81,8 +82,12 @@ const betaTick = singleFlight("бета", () => syncBeta(db));
 const ordersTick = singleFlight("заявки", async () => {
   const now = new Date();
   const expired = await expireOrders(db, now);
-  const { filled, rejected } = await executePendingOrders(db, now);
+  const { filled, rejected, filledUserIds } = await executePendingOrders(db, now);
   if (expired || filled || rejected) log(`заявки: исполнено ${filled}, отклонено ${rejected}, истекло ${expired}`);
+  // Исполненная заявка — тоже сделка: «Первая сделка», «Не в одной корзине»…
+  for (const userId of filledUserIds) {
+    await checkAchievements(db, userId).catch((e) => log("достижения после заявки:", e instanceof Error ? e.message : e));
+  }
 });
 
 /** Облигации: расписание выплат из ISS (раз в bonds.scheduleRefreshHours), затем начисление наступивших выплат. */
@@ -97,6 +102,7 @@ const bondsTick = singleFlight("выплаты по облигациям", async
  * догоняем пропущенные дни по порядку (от старых к новым), чтобы доходность дня
  * считалась от предыдущего снимка.
  */
+let lastAchievementsDay: string | null = null;
 const snapshotTick = singleFlight("снимки", async () => {
   const now = new Date();
   const { hours, minutes } = mskTimeOfDay(now);
@@ -107,6 +113,13 @@ const snapshotTick = singleFlight("снимки", async () => {
     const day = addDays(lastDay, -i);
     const created = await createDailySnapshots(db, day);
     if (created > 0) log(`снимки портфелей за ${day}: ${created}`);
+  }
+  // Ночная проверка достижений — один раз за московский день, после снимков («Терпеливый», «Стратег» и всё,
+  // что могло не выдаться сразу)
+  if (afterSnapshotTime && lastAchievementsDay !== today) {
+    lastAchievementsDay = today;
+    const awarded = await checkAllPlayers(db, { now });
+    if (awarded > 0) log(`достижения: выдано ${awarded}`);
   }
 });
 

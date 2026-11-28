@@ -2,8 +2,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { IconBuy, IconCheck, IconChevronRight, IconFlame, IconLearn, IconMedal, IconSell, IconStar, IconTrophy } from "@/components/icons";
-import { cardTitle, pcard, ProfileHeader, ProfileTabs, Soon, StrengthStars, Svg } from "@/components/profile/profile-header";
-import { portfolioStrength, profile } from "@/config/economy";
+import { TileFace, tileBorder, tileClass } from "@/components/achievements/tile";
+import { cardTitle, pcard, ProfileHeader, ProfileTabs, StrengthStars, Svg } from "@/components/profile/profile-header";
+import { portfolioStrength } from "@/config/economy";
+import { getAchievements, showcaseOf } from "@/lib/achievements/queries";
 import { plural } from "@/lib/format";
 import { requireReadyPlayer } from "@/lib/player";
 import { getProfileOverview, type ProfileEvent } from "@/lib/profile/service";
@@ -60,8 +62,11 @@ function StartRow({ href, title, sub, divider }: { href: string; title: string; 
 
 async function Overview() {
   const user = await requireReadyPlayer();
-  const data = await getProfileOverview(user.id);
+  const [data, achievements] = await Promise.all([getProfileOverview(user.id), getAchievements(user.id)]);
   const { stats, strength, events, nextStep } = data;
+  const showcase = showcaseOf(achievements);
+  const filled = showcase.filter(Boolean).length;
+  const gotAny = achievements.some((a) => a.unlockedAt);
 
   // «С чего начать» — только то, чего игрок ещё не сделал
   const start = [
@@ -81,26 +86,47 @@ async function Overview() {
       <ProfileHeader data={data.header} />
       <ProfileTabs active="overview" />
       <div className="mt-4 flex flex-col gap-4">
-        {/* Витрина достижений — позже */}
+        {/* Витрина: до трёх полученных достижений, игрок выбирает их в карточке достижения */}
         <div className={pcard} data-testid="profile-showcase">
           <div className="flex items-center justify-between gap-2">
             <span className={cardTitle}>Витрина</span>
-            <Soon />
+            <span className="text-[13px] text-t2">
+              {filled} из {showcase.length} {plural(showcase.length, ["слота", "слотов", "слотов"])}
+            </span>
           </div>
           <div className="grid grid-cols-3 gap-2">
-            {Array.from({ length: profile.showcaseSlots }, (_, i) => (
-              <span
-                key={i}
-                className="flex min-h-[110px] flex-col items-center justify-center gap-2 rounded-[20px] border-[1.5px] border-dashed border-[#d4d4cf] text-t2"
-              >
-                <span className="flex size-11 items-center justify-center rounded-full bg-page">
-                  <IconTrophy size={22} />
-                </span>
-                <span className="text-xs font-semibold">Пусто</span>
-              </span>
-            ))}
+            {showcase.map((a, i) =>
+              a ? (
+                <Link
+                  key={a.code}
+                  href={`/profile/achievements?a=${a.code}`}
+                  className={tileClass}
+                  style={tileBorder(a)}
+                  data-testid={`showcase-slot-${i + 1}`}
+                  aria-label={`Слот ${i + 1}: ${a.title}`}
+                >
+                  <TileFace a={a} />
+                </Link>
+              ) : (
+                <Link
+                  key={`empty-${i}`}
+                  href="/profile/achievements"
+                  data-testid={`showcase-slot-${i + 1}`}
+                  className="flex min-h-[132px] flex-col items-center justify-center gap-2.5 rounded-[20px] border-[1.5px] border-dashed border-[#d4d4cf] text-t2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex size-11 items-center justify-center rounded-full bg-page">
+                    <Svg d="M12 5v14M5 12h14" className="size-[22px]" />
+                  </span>
+                  <span className="text-xs font-semibold">Добавить</span>
+                </Link>
+              ),
+            )}
           </div>
-          <span className="text-[13px] leading-snug text-t2">Достижения появятся в следующем обновлении. Тогда лучшие можно будет поставить в витрину.</span>
+          {filled === 0 && (
+            <span className="text-[13px] leading-snug text-t2">
+              {gotAny ? "Открой полученное достижение и поставь его в витрину — её видно в профиле." : "Получи первое достижение — и поставь его сюда."}
+            </span>
+          )}
         </div>
 
         <div className={pcard} data-testid="profile-stats">

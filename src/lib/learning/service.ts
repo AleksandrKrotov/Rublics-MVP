@@ -6,10 +6,11 @@
 import { randomInt } from "node:crypto";
 import { ApiError } from "@/lib/api-error";
 import "server-only";
-import { learning, levels, levelForXp, xpForLevel } from "@/config/economy";
+import { coins, learning, levels, levelForXp, xpForLevel } from "@/config/economy";
 import type { InstrumentType } from "@/generated/prisma/enums";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { checkAchievementsSafe } from "@/lib/achievements/service";
 import type { CourseUnlock, Quest, TestScreen, Visual } from "@/lib/learning/content";
 import { buildPath, currentStep, examHref, nextAfter, stepHref, type LearningPath, type StepKind } from "@/lib/learning/path";
 import { optionOrder, relabelExplanation } from "@/lib/learning/option-letters";
@@ -211,7 +212,7 @@ async function touchStreak(tx: Tx, userId: string, now: Date) {
 export async function markLessonRead(userId: string, slug: string, now = new Date()) {
   const found = await requireOpenStep(userId, slug, ["LESSON"]);
   const lessonId = found.step.id;
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     // Начисления игрока — по одной (параллельные «дочитал» не столкнутся)
     await tx.$queryRaw`SELECT 1 FROM wallets WHERE "userId" = ${userId} FOR UPDATE`;
     await tx.lessonProgress.upsert({
@@ -223,11 +224,12 @@ export async function markLessonRead(userId: string, slug: string, now = new Dat
     const r = learning.lessonRead;
     const granted = await grantRewards(tx, userId, [
       { currency: "XP", amount: r.xp, source: "LESSON", key: `lesson_read:${lessonId}`, refType: "lesson", refId: lessonId },
-      { currency: "COIN", amount: r.coins, source: "LESSON", key: `lesson_read_coins:${lessonId}`, refType: "lesson", refId: lessonId },
     ]);
     await touchStreak(tx, userId, now);
     return { xp: granted.xp, levelUps: granted.levelUps };
   });
+  await checkAchievementsSafe(db, userId);
+  return result;
 }
 
 // ── Тесты: урока, блока и финальный ──
@@ -370,6 +372,8 @@ export type AttemptResult = {
   text: string;
   xp: number;
   rubliks: number;
+  /** Монеты за первую сдачу экзамена (в старых сохранённых итогах поля нет). */
+  coins?: number;
   /** XP за этот шаг уже был получен раньше — повторное прохождение ничего не даёт. */
   alreadyRewarded: boolean;
   /** Класс бумаг, открытый сданным тестом урока (unlocks в шапке урока). */
@@ -405,7 +409,7 @@ function resultTexts(screen: TestScreen | null, v: { correct: number; total: num
 /** Завершить попытку: итог по сохранённым ответам, XP за первое прохождение. Повторный вызов — тот же итог. */
 export async function finishAttempt(userId: string, attemptId: string, now = new Date()): Promise<AttemptResult> {
   const path = await loadPath(userId);
-  return db.$transaction(async (tx) => {
+  const finished = await db.$transaction(async (tx) => {
     // Кошелёк — первым: завершения попыток одного игрока идут по очереди (и «первая попытка» считается честно)
     await tx.$queryRaw`SELECT 1 FROM wallets WHERE "userId" = ${userId} FOR UPDATE`;
     const a = await lockAttempt(tx, userId, attemptId);
@@ -484,6 +488,7 @@ export async function finishAttempt(userId: string, attemptId: string, now = new
         rewards.push(
           { currency: "XP", amount: e.xp, source: "EXAM", key: rewardKey, refType: "block", refId: blockId },
           { currency: "RUBLIK", amount: e.rubliks, source: "EXAM", key: `exam_rubliks:${blockId}`, refType: "block", refId: blockId },
+          { currency: "COIN", amount: coins.examFirstPass, source: "EXAM", key: `exam_coins:${blockId}`, refType: "block", refId: blockId },
         );
         opened = m.unlocks ?? [];
         // Классы бумаг из «Что открылось» — один раз
@@ -539,6 +544,7 @@ export async function finishAttempt(userId: string, attemptId: string, now = new
       ...resultTexts(screen, { correct, total, need, passed }),
       xp: granted.xp,
       rubliks: granted.rubliks,
+      coins: granted.coins,
       alreadyRewarded: granted.xp === 0 && (hadReward || (stepKind === "LESSON" && !firstAttempt)),
       unlocked,
       opened,
@@ -553,6 +559,8 @@ export async function finishAttempt(userId: string, attemptId: string, now = new
     });
     return result;
   });
+  await checkAchievementsSafe(db, userId);
+  return finished;
 }
 
 // ── Квесты ──
@@ -586,7 +594,7 @@ export async function finishQuest(userId: string, slug: string, picks: number[],
   const quest = stepMeta(row?.meta).quest;
   if (!quest) throw new LearningError("NOT_FOUND", "Квест ещё готовится.", 404);
   const { best, total } = questBest(quest, picks);
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM wallets WHERE "userId" = ${userId} FOR UPDATE`;
     const key = `quest:${lessonId}`;
     const hadReward = Boolean(
@@ -605,6 +613,8 @@ export async function finishQuest(userId: string, slug: string, picks: number[],
     await touchStreak(tx, userId, now);
     return { best, total, xp: granted.xp, alreadyRewarded: hadReward, levelUps: granted.levelUps, level: levelInfo(granted.xpAfter) };
   });
+  await checkAchievementsSafe(db, userId);
+  return result;
 }
 
 // ── Классы бумаг ──
