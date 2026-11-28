@@ -26,19 +26,19 @@
       "title": "Акции",
       "subtitle": "Доля в бизнесе: как выбирать, когда продавать и что читать в отчётах",
       "steps": [
-        { "slug": "what-are-stocks", "kind": "lesson", "title": "Что такое акции", "soon": true },
-        { "slug": "stock-types", "kind": "lesson", "title": "Виды акций", "soon": true },
-        { "slug": "stock-risk-and-return", "kind": "lesson", "title": "Риски и доходность", "soon": true },
-        { "slug": "choosing-stocks", "kind": "lesson", "title": "Как выбирать акции", "soon": true },
-        { "slug": "stocks-test", "kind": "test", "title": "Тест", "soon": true },
-        { "slug": "advanced-metrics", "kind": "lesson", "title": "Продвинутые показатели", "soon": true },
-        { "slug": "choosing-stocks-quest", "kind": "quest", "title": "Квест про выбор акций", "soon": true },
-        { "slug": "when-to-sell", "kind": "lesson", "title": "Когда продавать", "soon": true },
-        { "slug": "economy-and-stocks", "kind": "lesson", "title": "Экономика и акции", "soon": true },
-        { "slug": "rate-change-quest", "kind": "quest", "title": "Квест про изменение ставки", "soon": true },
-        { "slug": "reports-and-events", "kind": "lesson", "title": "Отчётность и корпоративные события", "soon": true }
+        { "slug": "what-are-stocks", "kind": "lesson" },
+        { "slug": "stock-types", "kind": "lesson" },
+        { "slug": "stock-risk-and-return", "kind": "lesson" },
+        { "slug": "choosing-stocks", "kind": "lesson" },
+        { "slug": "stocks-test", "kind": "test", "title": "Тест «Основы акций»" },
+        { "slug": "advanced-metrics", "kind": "lesson" },
+        { "slug": "choosing-stocks-quest", "kind": "quest" },
+        { "slug": "when-to-sell", "kind": "lesson" },
+        { "slug": "economy-and-stocks", "kind": "lesson" },
+        { "slug": "rate-change-quest", "kind": "quest" },
+        { "slug": "reports-and-events", "kind": "lesson" }
       ],
-      "exam": { "title": "Финальный тест", "soon": true },
+      "exam": { "title": "Финальный тест" },
       "unlocks": [
         { "type": "assetClass", "assetClass": "BOND", "title": "Облигации", "text": "Начни с ОФЗ: они надёжнее всего" }
       ]

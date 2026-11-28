@@ -26,17 +26,41 @@ const SRC = path.resolve(ROOT, process.argv[2] ?? "education");
 const OUT = path.resolve(ROOT, process.argv[3] ?? "src/content/learning");
 
 type Kind = "lesson" | "test" | "exam" | "notes";
-/** Какой документ во что превращается. Номер шага — для имени файла заметок. */
+/** Документ шага: «Урок_2_1_…» или «Урок 2.2 …» (номер шага с точкой или подчёркиванием, не «2_11» вместо «2_1»). */
+const doc = (prefix: string, step: string, slug: string, kind: Kind) => ({
+  match: new RegExp(`^${prefix.replace(/ /g, "[ _]")}[ _]${step.replace(".", "[._]")}[ _]`),
+  step,
+  slug,
+  kind,
+});
+/**
+ * Какой документ во что превращается. Номер шага — для имени файла заметок.
+ * Документы лежат по главам: education/chapter_01/, education/chapter_02/… (или прямо в education/).
+ */
 const DOCS: { match: RegExp; step: string; slug: string; kind: Kind }[] = [
-  { match: /^Урок_1_1_/, step: "1.1", slug: "money-and-inflation", kind: "lesson" },
-  { match: /^Урок_1_2_/, step: "1.2", slug: "why-invest", kind: "lesson" },
-  { match: /^Квест_1_3_/, step: "1.3", slug: "first-10000", kind: "notes" },
-  { match: /^Урок_1_4_/, step: "1.4", slug: "risk-and-return", kind: "lesson" },
-  { match: /^Тест_1_5_/, step: "1.5", slug: "money-test", kind: "test" },
-  { match: /^Урок_1_6_/, step: "1.6", slug: "where-to-buy", kind: "lesson" },
-  { match: /^Урок_1_7_/, step: "1.7", slug: "investor-psychology", kind: "lesson" },
-  { match: /^Урок_1_9_/, step: "1.9", slug: "strategy-and-rebalancing", kind: "lesson" },
-  { match: /^Финальный_тест_1_10_/, step: "1.10", slug: "money", kind: "exam" },
+  // Блок 1 «Деньги и инвестиции»
+  doc("Урок", "1.1", "money-and-inflation", "lesson"),
+  doc("Урок", "1.2", "why-invest", "lesson"),
+  doc("Квест", "1.3", "first-10000", "notes"),
+  doc("Урок", "1.4", "risk-and-return", "lesson"),
+  doc("Тест", "1.5", "money-test", "test"),
+  doc("Урок", "1.6", "where-to-buy", "lesson"),
+  doc("Урок", "1.7", "investor-psychology", "lesson"),
+  doc("Урок", "1.9", "strategy-and-rebalancing", "lesson"),
+  doc("Финальный тест", "1.10", "money", "exam"),
+  // Блок 2 «Акции»
+  doc("Урок", "2.1", "what-are-stocks", "lesson"),
+  doc("Урок", "2.2", "stock-types", "lesson"),
+  doc("Урок", "2.3", "stock-risk-and-return", "lesson"),
+  doc("Урок", "2.4", "choosing-stocks", "lesson"),
+  doc("Тест", "2.5", "stocks-test", "test"),
+  doc("Урок", "2.6", "advanced-metrics", "lesson"),
+  doc("Квест", "2.7", "choosing-stocks-quest", "notes"),
+  doc("Урок", "2.8", "when-to-sell", "lesson"),
+  doc("Урок", "2.9", "economy-and-stocks", "lesson"),
+  doc("Квест", "2.10", "rate-change-quest", "notes"),
+  doc("Урок", "2.11", "reports-and-events", "lesson"),
+  doc("Финальный тест", "2.12", "stocks", "exam"),
 ];
 
 /** Очевидные опечатки: [как в документе, как надо]. Смысл не меняем. */
@@ -71,6 +95,19 @@ const TYPOS: [string, string][] = [
   ["Что из этого это действительно разнообразие?", "Что из этого действительно разнообразие?"],
   ["это повод осторожности", "это повод для осторожности"],
   ["вес или качество продукта)\n", "вес или качество продукта).\n"],
+  // Блок 2 «Акции»
+  ["потому тут обещания есть", "поэтому тут обещания есть"],
+  ["твои акции делённые на все акции", "твои акции, делённые на все акции"],
+  ["главное что выручка растёт", "главное, что выручка растёт"],
+  ["Чем меньше годов нужно", "Чем меньше лет нужно"],
+  ["Вариант Г верит цене больше, чем бизнесу стоит.", "Вариант Г верит цене больше, чем бизнесу."],
+  ["а не на задним числом придуманных объяснениях", "а не на объяснениях, придуманных задним числом"],
+  ["с убытком в 10% и это честно", "с убытком в 10%, и это честно"],
+  ["связь с ставкой", "связь со ставкой"],
+  ["насколько вырос покупательная способность", "насколько выросла покупательная способность"],
+  ["При допэмиссии новые акции продаются компании инвесторам", "При допэмиссии компания продаёт новые акции инвесторам"],
+  // Меняет смысл: блок «Облигации» идёт после «Акций», облигации как способ занять — в уроке 2.1.
+  ["(помнишь блок 3?)", "(помнишь урок 2.1?)"],
 ];
 
 // ───────────── разбор документа ─────────────
@@ -276,14 +313,26 @@ function convertLesson(source: string, file: string, slug: string) {
         const m = l.match(/\*\*Заголовок:\*\*\s*(.+)$/);
         if (m) title = m[1].trim();
       }
-      body.push(...convertLines(s.lines.filter((l) => /^>/.test(l)), file, visualCounter), "");
+      // Визуал шапки: «> **Визуал:** …» или строка «- **Визуал:**» и цитата под ней (блок 2).
+      const head: string[] = [];
+      let visualMark = false;
+      for (const l of s.lines) {
+        if (/^(?:[-*]\s+)?\*\*Визуал[^*]*\*\*\s*$/.test(l.trim())) visualMark = true;
+        else if (/^>/.test(l)) {
+          head.push(visualMark ? l.replace(/^>\s?/, "> **Визуал:** ") : l);
+          visualMark = false;
+        }
+      }
+      body.push(...convertLines(head, file, visualCounter), "");
       continue;
     }
     if (/^Карточка внизу/.test(t)) continue;
     const content = convertLines(trimEmpty(s.lines), file, visualCounter);
     const card = t.match(/^Карточка\s+(.+)$/);
-    const subtitle = t.match(/^Подзаголовок(?:\s+\d+)?:\s*(.+)$/);
-    if (card) {
+    const subtitle = t.match(/^Подзаголовок(?:\s+\d+)?:\s*(.+)$/) ?? t.match(/^\d+\.\s+(.+)$/);
+    if (/^Лайфхак$/.test(t)) {
+      body.push("::: card Лайфхак", ...content, ":::", "");
+    } else if (card) {
       const { title: ct, suffix } = cardTitle(card[1]);
       body.push(`::: card ${ct}`);
       if (suffix) body.push(`**${suffix}**`, "");
@@ -306,8 +355,10 @@ function convertLesson(source: string, file: string, slug: string) {
       } else if (/^Словарик/.test(s.title)) {
         body.push("::: card Словарик", ...glossary(s.lines), ":::", "");
       } else if (/^Мостик/.test(s.title)) {
-        for (const p of paragraphs(s.lines)) {
-          const joined = p.join(" ").trim();
+        // Абзацы; список «- **Подпись шага:** … / - **Текст для карточки:** …» (блок 2) — по пунктам.
+        const items = paragraphs(s.lines).flatMap((p) => (p.every((l) => /^[-*]\s/.test(l)) ? p.map((l) => [l]) : [p]));
+        for (const p of items) {
+          const joined = p.join(" ").trim().replace(/^[-*]\s+/, "");
           const m = joined.match(/^\*\*Текст(?: для карточки)?:\*\*\s*(.+)$/) ?? joined.match(/^>\s*(.+)$/);
           if (m && !bridge) bridge = m[1].replace(/^>\s*/, "").trim();
           if (/^\*\*Связь с практикой/.test(joined)) notesExtra.push(joined);
@@ -377,19 +428,28 @@ function frontmatter(meta: Record<string, string | number | undefined>) {
 
 function main() {
   if (!fs.existsSync(SRC)) throw new ImportError(`Нет папки ${SRC}`);
-  const files = fs.readdirSync(SRC).filter((f) => f.endsWith(".md"));
+  // Документы глав (education/chapter_XX/) и, для совместимости, прямо из education/.
+  const files: { name: string; file: string }[] = [];
+  const collect = (dir: string) => {
+    for (const f of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, f);
+      if (fs.statSync(full).isDirectory()) {
+        if (dir === SRC && /^chapter_\d+$/.test(f)) collect(full);
+      } else if (f.endsWith(".md")) files.push({ name: f.normalize("NFC"), file: full });
+    }
+  };
+  collect(SRC);
   const errors: string[] = [];
   let lessons = 0;
   let questions = 0;
 
   for (const doc of DOCS) {
-    const name = files.find((f) => doc.match.test(f.normalize("NFC")));
-    if (!name) {
-      errors.push(`Не нашёл документ для шага ${doc.step} (${doc.match})`);
+    const found = files.filter((f) => doc.match.test(f.name));
+    if (found.length !== 1) {
+      errors.push(found.length ? `Для шага ${doc.step} несколько документов: ${found.map((f) => f.name).join(", ")}` : `Не нашёл документ для шага ${doc.step} (${doc.match})`);
       continue;
     }
-    const file = path.join(SRC, name);
-    const short = name;
+    const { file, name: short } = found[0];
     const source = fs.readFileSync(file, "utf8");
     try {
       if (doc.kind === "lesson") {
@@ -412,7 +472,7 @@ function main() {
         const qs = parseQuestions(qPart.lines, short);
         const target = path.join(OUT, doc.kind === "exam" ? "exams" : "tests", `${doc.slug}.json`);
         const prev = readJson(target);
-        if (!prev.screen) report.manual.push(`${path.relative(ROOT, target)}: экран итогов (screen) — перенести руками из раздела «Экран результата»`);
+        if (!prev.screen) report.manual.push(`${path.relative(OUT, target)}: экран итогов (screen) — перенести руками из раздела «Экран результата»`);
         write(target, JSON.stringify({ ...prev, questions: qs }, null, 2));
         write(path.join(OUT, "notes", `${doc.step}-${doc.slug}.md`), `# Заметки редактору · ${docTitle(source)}\n\n${extractNotes(source, short)}`);
         questions += qs.length;

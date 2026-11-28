@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { learning } from "../../src/config/economy";
+import { questReward } from "../../src/lib/learning/scoring";
 import { apiPlayer, BASE, order, setMarketOpen, sql, userIdOf } from "./helpers";
 
-// Обучение (блок 1 от методиста): шаги по очереди, XP только за первое прохождение (в том числе при двойных и
+// Обучение (блоки 1 и 2 от методиста): шаги по очереди, XP только за первое прохождение (в том числе при двойных и
 // параллельных запросах), проверка ответов на сервере, тест блока, квесты, финальный тест и его открытия, стрик.
 
 const S = {
@@ -17,6 +18,27 @@ const S = {
   l9: "strategy-and-rebalancing",
 };
 const ORDER = Object.values(S);
+/** Блок 2 «Акции» по номерам методиста 2.1–2.11. */
+const S2 = {
+  l1: "what-are-stocks",
+  l2: "stock-types",
+  l3: "stock-risk-and-return",
+  l4: "choosing-stocks",
+  t5: "stocks-test",
+  l6: "advanced-metrics",
+  q7: "choosing-stocks-quest",
+  l8: "when-to-sell",
+  l9: "economy-and-stocks",
+  q10: "rate-change-quest",
+  l11: "reports-and-events",
+};
+const ORDER2 = Object.values(S2);
+/** Тестовые данные: финальный тест блока 1 «сдан» (запись награды без суммы) — блок 2 открыт. */
+const passBlock1Exam = (email: string) => {
+  const uid = userIdOf(email);
+  sql(`insert into ledger_entries (id, "userId", currency, amount, "balanceAfter", source, "idempotencyKey", "createdAt")
+       select 'e2e-exam-' || '${uid}', '${uid}', 'XP', 0, 0, 'EXAM', 'exam:' || id, now() from learning_blocks where slug = 'money' on conflict do nothing`);
+};
 const esc = (s: string) => s.replace(/'/g, "''");
 
 /** Верные варианты вопросов (тестовые данные берём из БД: клиенту сервер их не отдаёт). */
@@ -264,7 +286,7 @@ test.describe.serial("обучение", () => {
     expect(ledger(p.email, `source = 'EXAM' and currency = 'RUBLIK'`)).toBe(1);
     expect(ledger(p.email, `source = 'EXAM' and currency = 'XP'`)).toBe(1);
     expect(Number(sql(`select cash from portfolios where "userId" = '${userIdOf(p.email)}'`)[0]) - cashBefore).toBe(10_000);
-    // Облигации открывает финальный тест блока 2 («Скоро»), а не блока 1
+    // Облигации открывает финальный тест блока 2, а не блока 1
     expect(sql(`select count(*) from asset_class_unlocks where "userId" = '${userIdOf(p.email)}'`)[0]).toBe("0");
 
     const page = await p.context.newPage();
@@ -273,38 +295,58 @@ test.describe.serial("обучение", () => {
     await page.goto("/learn");
     await expect(page.getByTestId("block-stocks")).toBeVisible();
     await expect(page.getByText("финальный тест сдан на 80%")).toBeVisible(); // блок 1 свёрнут
-    await expect(page.getByTestId("block-stocks")).toContainText("Скоро");
+    await expect(page.getByTestId("current-step")).toContainText("Что такое акции");
     await expect(page.getByText("Откроется после финального теста блока 1")).toHaveCount(0);
     await p.context.close();
   });
 
-  test("облигации открывает финальный тест блока «Акции» (тестовые данные: блок 2 готов)", async ({ browser }) => {
+  test("облигации открывает финальный тест блока 2 «Акции» (2.12): 15 вопросов, 12 верных — сдан", async ({ browser }) => {
     const p = await apiPlayer(browser, "learn-bonds");
     const uid = userIdOf(p.email);
     const page = await p.context.newPage();
     await page.goto("/market/catalog");
     await expect(page.getByRole("button", { name: "Облигации" })).toHaveAttribute("title", "Откроется после финального теста блока «Акции»");
 
-    // Блок 1 сдан, шаги блока 2 «пройдены», у финального теста блока 2 — один вопрос
-    sql(`update learning_blocks set meta = jsonb_set(meta, '{examSoon}', 'false') where slug = 'stocks'`);
-    sql(`update lessons set "comingSoon" = false where "blockId" = (select id from learning_blocks where slug = 'stocks')`);
-    sql(`insert into questions (id, kind, "blockId", text, explanation, "order") select 'e2e-stocks-q', 'EXAM', id, 'Тестовый вопрос', 'Разбор', 0 from learning_blocks where slug = 'stocks' on conflict do nothing`);
-    sql(`insert into question_options (id, "questionId", text, "isCorrect", "order") values ('e2e-stocks-q:0', 'e2e-stocks-q', 'Да', true, 0), ('e2e-stocks-q:1', 'e2e-stocks-q', 'Нет', false, 1) on conflict do nothing`);
-    try {
-      sql(`insert into ledger_entries (id, "userId", currency, amount, "balanceAfter", source, "idempotencyKey", "createdAt")
-           select 'e2e-exam-' || '${uid}', '${uid}', 'XP', 0, 0, 'EXAM', 'exam:' || id, now() from learning_blocks where slug = 'money'`);
-      completeSteps(p.email, sql(`select slug from lessons where "blockId" = (select id from learning_blocks where slug = 'stocks')`));
-      const r = await runTest(p.request, "EXAM", "stocks");
-      expect(r).toMatchObject({ passed: true, opened: [{ type: "assetClass", assetClass: "BOND" }] });
-      expect(sql(`select "assetClass" from asset_class_unlocks where "userId" = '${uid}'`)).toEqual(["BOND"]);
-      await page.goto("/market/catalog");
-      await expect(page.getByRole("button", { name: "Облигации" })).toBeEnabled();
-    } finally {
-      sql(`delete from questions where id = 'e2e-stocks-q'`);
-      sql(`update lessons set "comingSoon" = true where "blockId" = (select id from learning_blocks where slug = 'stocks')`);
-      sql(`update learning_blocks set meta = jsonb_set(meta, '{examSoon}', 'true') where slug = 'stocks'`);
-      await p.context.close();
-    }
+    passBlock1Exam(p.email);
+    completeSteps(p.email, ORDER2.slice(0, -1));
+    expect((await start(p.request, "EXAM", "stocks")).status()).toBe(409); // не все шаги
+    completeSteps(p.email, [S2.l11]);
+    const failed = await runTest(p.request, "EXAM", "stocks", 4);
+    expect(failed).toMatchObject({ correct: 11, total: 15, passed: false, opened: [], title: "Совсем немного не хватило" });
+    expect(sql(`select count(*) from asset_class_unlocks where "userId" = '${uid}'`)[0]).toBe("0");
+    const r = await runTest(p.request, "EXAM", "stocks", 3);
+    expect(r).toMatchObject({ correct: 12, passed: true, xp: learning.exam.xp, rubliks: learning.exam.rubliks, title: "Блок «Акции» пройден", opened: [{ type: "assetClass", assetClass: "BOND" }] });
+    expect(sql(`select "assetClass" from asset_class_unlocks where "userId" = '${uid}'`)).toEqual(["BOND"]);
+    await page.goto("/market/catalog");
+    await expect(page.getByRole("button", { name: "Облигации" })).toBeEnabled();
+    await p.context.close();
+  });
+
+  test("блок 2: шаги по номерам методиста, тест 2.5 открывает урок 2.6 после сдачи, квесты блока — по паспорту (+15 и +5)", async ({ browser }) => {
+    const p = await apiPlayer(browser, "learn-block2");
+    expect((await start(p.request, "TEST", S2.l1)).status()).toBe(409); // блок 2 закрыт до финального теста блока 1
+    passBlock1Exam(p.email);
+    await runTest(p.request, "TEST", S2.l1);
+    expect((await start(p.request, "TEST", S2.l3)).status()).toBe(409);
+    completeSteps(p.email, [S2.l2, S2.l3, S2.l4]);
+    const failed = await runTest(p.request, "TEST", S2.t5, 3);
+    expect(failed).toMatchObject({ correct: 7, need: 8, passed: false, title: "Совсем чуть-чуть" });
+    expect(failed.hints.length).toBeGreaterThan(0);
+    expect((await start(p.request, "TEST", S2.l6)).status()).toBe(409);
+    expect(await runTest(p.request, "TEST", S2.t5)).toMatchObject({ passed: true, xp: learning.blockTest.xp, title: "Без единой ошибки" });
+    await runTest(p.request, "TEST", S2.l6);
+    // Квест 2.7: все лучшие → 15 + 5 × 5; урок 2.8 открывается после квеста
+    expect((await start(p.request, "TEST", S2.l8)).status()).toBe(409);
+    const r7 = questReward(S2.q7);
+    expect(await (await finishQuest(p.request, S2.q7, questBest(S2.q7))).json()).toMatchObject({ best: 5, total: 5, xp: r7.completeXp + 5 * r7.bestXp });
+    expect(r7.completeXp + 5 * r7.bestXp).toBe(40);
+    expect((await start(p.request, "TEST", S2.l8)).status()).toBe(200);
+    completeSteps(p.email, [S2.l8, S2.l9]);
+    // Квест 2.10: одно лучшее решение → 15 + 5
+    const picks = questBest(S2.q10).map((b, i) => (i < 1 ? b : b === 0 ? 1 : 0));
+    expect(await (await finishQuest(p.request, S2.q10, picks)).json()).toMatchObject({ best: 1, total: 5, xp: 20 });
+    expect((await finishQuest(p.request, S2.q10, [0, 0])).status()).toBe(422);
+    await p.context.close();
   });
 
   test("стрик: учёба и квест засчитывают день, биржа — нет", async ({ browser }) => {
@@ -417,8 +459,8 @@ test.describe.serial("обучение в браузере", () => {
     const page = await p.context.newPage();
     await page.goto(`/learn/quest/${S.q3}`);
     await expect(page.getByRole("heading", { name: "Первые 10 000" })).toBeVisible();
-    await expect(page.getByText(`+${learning.quest.completeXp} XP за прохождение`)).toBeVisible();
-    await expect(page.getByText(`+${learning.quest.bestXp.choice} XP за каждый лучший вариант`)).toBeVisible();
+    await expect(page.getByText(`+${questReward(S.q3).completeXp} XP за прохождение`)).toBeVisible();
+    await expect(page.getByText(`+${questReward(S.q3).bestXp} XP за каждый лучший вариант`)).toBeVisible();
     await page.getByRole("button", { name: "Начать" }).click();
     const answers = [/Отложу 3 000 ₽/, /Вложу на десять лет/, /Начну сейчас с небольшой суммы/];
     for (const [i, a] of answers.entries()) {
@@ -458,6 +500,40 @@ test.describe.serial("обучение в браузере", () => {
     await expect(page.getByRole("region", { name: "Заработано" })).toContainText("+60 XP");
     await p.context.close();
   });
+
+  for (const q of [
+    { slug: S2.q7, title: "Инвест-клуб", before: ORDER2.slice(0, 6), tier: "Выбор по цифрам", total: /^29\s400 ₽$/, goal: /Да: деньги лежат отдельно от акций/, advice: "Твой совет Артёму" },
+    { slug: S2.q10, title: "Ставка выросла", before: ORDER2.slice(0, 9), tier: "Новость по делу", total: /^28\s455 ₽$/, goal: /Да: вклад вернёт 10\s727 ₽/, advice: "Твоё решение про взнос" },
+  ]) {
+    test(`квест «${q.title}» проходится до конца: 5 сцен, «Расчёт», учебный портфель, итоги и «А если бы…»`, async ({ browser }) => {
+      const p = await apiPlayer(browser, `learn-ui-${q.slug.slice(0, 10)}`);
+      passBlock1Exam(p.email);
+      completeSteps(p.email, q.before);
+      const best = questBest(q.slug);
+      const meta = JSON.parse(sql(`select meta::text from lessons where slug = '${q.slug}'`)[0]) as { quest: { scenes: { options: { text: string }[] }[] } };
+      const page = await p.context.newPage();
+      await page.goto(`/learn/quest/${q.slug}`);
+      await expect(page.getByRole("heading", { name: q.title })).toBeVisible();
+      await expect(page.getByText("+15 XP за прохождение")).toBeVisible();
+      await page.getByRole("button", { name: "Начать" }).click();
+      for (let i = 0; i < 5; i++) {
+        await expect(page.getByText(`Сцена ${i + 1} из 5`)).toBeVisible();
+        await expect(page.getByRole("table", { name: "Цены акций до сегодняшнего дня, ₽" })).toBeVisible();
+        await page.getByRole("radio", { name: meta.quest.scenes[i].options[best[i]].text }).click();
+        await page.getByRole("button", { name: "Ответить" }).click();
+        await expect(page.getByText("Расчёт +1")).toBeVisible();
+        await page.getByRole("button", { name: i === 4 ? "Смотреть итоги" : "Дальше" }).click();
+      }
+      await expect(page.getByRole("heading", { name: q.tier })).toBeVisible();
+      await expect(page.getByText("Расчёт 5/5")).toBeVisible();
+      await expect(page.getByText(q.total)).toBeVisible();
+      await expect(page.getByText(q.goal)).toBeVisible();
+      await expect(page.getByText(q.advice)).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Так вышло" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Заработано" })).toContainText("+40 XP");
+      await p.context.close();
+    });
+  }
 
   test("финальный тест в браузере: обложка, вопросы без подсказок, итоги с «Что открылось»", async ({ browser }) => {
     test.setTimeout(120_000); // 15 вопросов через интерфейс

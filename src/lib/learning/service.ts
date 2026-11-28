@@ -12,6 +12,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { CourseUnlock, Quest, TestScreen, Visual } from "@/lib/learning/content";
 import { buildPath, currentStep, examHref, nextAfter, stepHref, type LearningPath, type StepKind } from "@/lib/learning/path";
+import { optionOrder, relabelExplanation } from "@/lib/learning/option-letters";
 import { grantRewards, type GrantResult, type Reward } from "@/lib/learning/rewards";
 import { lessonTestXp, passNeed, questXp, testPassed } from "@/lib/learning/scoring";
 import { applyActivity, streakView, type StreakState } from "@/lib/learning/streak";
@@ -277,7 +278,6 @@ export async function startAttempt(userId: string, target: AttemptTarget) {
   });
   if (rows.length === 0) throw new LearningError("NO_QUESTIONS", "Вопросы ещё готовятся.", 404);
   const ordered = t.screen?.shuffleQuestions ? shuffle(rows) : rows;
-  const questions = ordered.map((q) => ({ ...q, options: shuffle(q.options) }));
   const attempt = await db.testAttempt.create({
     data: {
       userId,
@@ -285,12 +285,24 @@ export async function startAttempt(userId: string, target: AttemptTarget) {
       lessonId: t.lessonId,
       blockId: t.blockId,
       correct: 0,
-      total: questions.length,
+      total: ordered.length,
       isFirstAttempt: false, // уточняется при завершении
     },
     select: { id: true },
   });
+  // Порядок вариантов выводится из id попытки — его же видят разбор при ответе и после теста
+  const questions = ordered.map((q) => ({ ...q, options: shownOptions(attempt.id, q.id, q.options) }));
   return { attemptId: attempt.id, kind: target.kind, slug: target.slug, title: t.title, need: passNeed(questions.length), questions };
+}
+
+/** Варианты в том порядке, в каком их видит игрок в этой попытке (options — в исходном порядке). */
+function shownOptions<T>(attemptId: string, questionId: string, options: T[]): T[] {
+  return optionOrder(`${attemptId}:${questionId}`, options.length).map((i) => options[i]);
+}
+
+/** Разбор с буквами вариантов, как они показаны в этой попытке. */
+function shownExplanation(attemptId: string, questionId: string, explanation: string | null, optionCount: number) {
+  return explanation && relabelExplanation(explanation, optionOrder(`${attemptId}:${questionId}`, optionCount));
 }
 
 type StoredAnswer = { questionId: string; optionId: string; correct: boolean };
@@ -317,7 +329,7 @@ export async function answerQuestion(userId: string, attemptId: string, question
     if (a.finishedAt) throw new LearningError("FINISHED", "Попытка уже завершена.");
     const question = await tx.question.findFirst({
       where: { id: questionId, ...questionsWhere(a) },
-      select: { explanation: true, options: { select: { id: true, isCorrect: true } } },
+      select: { explanation: true, options: { orderBy: { order: "asc" }, select: { id: true, isCorrect: true } } },
     });
     if (!question) throw new LearningError("NOT_FOUND", "Такого вопроса нет в этом тесте.", 404);
     const correctOption = question.options.find((o) => o.isCorrect)!;
@@ -331,7 +343,7 @@ export async function answerQuestion(userId: string, attemptId: string, question
     }
     // Повтор (двойное нажатие) — тот же результат, ответ не меняется
     if (a.kind === "EXAM") return { optionId: answer.optionId };
-    return { optionId: answer.optionId, correct: answer.correct, correctOptionId: correctOption.id, explanation: question.explanation };
+    return { optionId: answer.optionId, correct: answer.correct, correctOptionId: correctOption.id, explanation: shownExplanation(a.id, questionId, question.explanation, question.options.length) };
   });
 }
 
@@ -508,11 +520,11 @@ export async function finishAttempt(userId: string, attemptId: string, now = new
       return {
         questionId: q.id,
         text: q.text,
-        options: q.options.map((o) => ({ id: o.id, text: o.text })),
+        options: shownOptions(a.id, q.id, q.options).map((o) => ({ id: o.id, text: o.text })),
         picked: ans?.optionId ?? null,
         correctOptionId: q.options.find((o) => o.isCorrect)!.id,
         correct: Boolean(ans?.correct),
-        explanation: q.explanation,
+        explanation: shownExplanation(a.id, q.id, q.explanation, q.options.length),
       };
     });
 
@@ -582,7 +594,7 @@ export async function finishQuest(userId: string, slug: string, picks: number[],
     );
     // Одна запись на всю награду: повтор с лучшим результатом ничего не доначислит
     const granted = await grantRewards(tx, userId, [
-      { currency: "XP", amount: questXp(quest.type, best), source: "CHALLENGE", key, refType: "lesson", refId: lessonId },
+      { currency: "XP", amount: questXp(slug, best), source: "CHALLENGE", key, refType: "lesson", refId: lessonId },
     ]);
     const prev = await tx.lessonProgress.findUnique({ where: { userId_lessonId: { userId, lessonId } } });
     await tx.lessonProgress.upsert({

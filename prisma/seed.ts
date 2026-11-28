@@ -5,6 +5,7 @@ import { companySectorName } from "../src/content/companies";
 import { achievements } from "./seed/achievements";
 import { bonds, instruments } from "./seed/instruments";
 import { seedLearning } from "./seed/learning";
+import { syncLevels } from "./seed/levels";
 import { seedNews } from "./seed/news";
 
 const db = new PrismaClient({
@@ -21,8 +22,19 @@ async function main() {
   for (const i of instruments) {
     const sector = companySectorName(i.secid);
     if (!sector) throw new Error(`seed: у акции ${i.secid} нет карточки с сектором в src/content/companies`);
-    const data = { ...i, sector, type: "STOCK" as const };
+    const data = { ...i, sector, type: "STOCK" as const, isActive: true };
     await db.instrument.upsert({ where: { secid: i.secid }, create: data, update: data });
+  }
+  // Акции, убранные из списка: удаляем вместе с котировками и свечами; если по бумаге уже были
+  // сделки, заявки или позиции (их удалить нельзя) — скрываем (isActive = false).
+  const removed = await db.instrument.findMany({
+    where: { type: "STOCK", secid: { notIn: instruments.map((i) => i.secid) } },
+    select: { id: true, _count: { select: { positions: true, orders: true, trades: true } } },
+  });
+  for (const r of removed) {
+    const { positions, orders, trades } = r._count;
+    if (positions + orders + trades === 0) await db.instrument.delete({ where: { id: r.id } });
+    else await db.instrument.update({ where: { id: r.id }, data: { isActive: false } });
   }
   for (const b of bonds) {
     const data = { ...b, type: "BOND" as const };
@@ -31,10 +43,12 @@ async function main() {
 
   const learning = await seedLearning(db);
   const news = await seedNews(db);
+  const relevelled = await syncLevels(db);
 
   console.log(
     `seed: ${achievements.length} достижений, ${instruments.length} акций, ${bonds.length} облигаций, ` +
-      `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}`,
+      `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}, ` +
+      `уровень пересчитан у ${relevelled} игрок(ов)`,
   );
 }
 

@@ -1,5 +1,5 @@
-// ВРЕМЕННЫЙ список: 10 крупнейших компаний РФ по капитализации (ориентировочно).
-// Заменить, когда команда объявит точный список.
+// Акции каталога — ровно 10 компаний (список команды). Убранные из списка seed удаляет из БД
+// (или скрывает, если по ним уже были сделки, заявки или позиции).
 // Размер лота, ISIN, цены и статус торгов подтягиваются из MOEX ISS при синхронизации —
 // здесь их не задаём, чтобы не хранить устаревшие данные.
 
@@ -13,15 +13,15 @@ export type InstrumentSeed = {
 // Сектор акции — из карточки компании (src/content/companies, поле sector), seed кладёт его в Instrument.sector
 export const instruments: InstrumentSeed[] = [
   { secid: "SBER", board: "TQBR", name: "Сбербанк", shortName: "Сбер" },
-  { secid: "ROSN", board: "TQBR", name: "Роснефть", shortName: "Роснефть" },
+  { secid: "T", board: "TQBR", name: "Т-Технологии", shortName: "Т-Технологии" },
   { secid: "LKOH", board: "TQBR", name: "Лукойл", shortName: "Лукойл" },
-  { secid: "GAZP", board: "TQBR", name: "Газпром", shortName: "Газпром" },
-  { secid: "SIBN", board: "TQBR", name: "Газпром нефть", shortName: "Газпромнефть" },
-  { secid: "NVTK", board: "TQBR", name: "Новатэк", shortName: "Новатэк" },
-  { secid: "GMKN", board: "TQBR", name: "Норникель", shortName: "Норникель" },
-  { secid: "PLZL", board: "TQBR", name: "Полюс", shortName: "Полюс" },
-  { secid: "YDEX", board: "TQBR", name: "Яндекс", shortName: "Яндекс" },
   { secid: "TATN", board: "TQBR", name: "Татнефть", shortName: "Татнефть" },
+  { secid: "GAZP", board: "TQBR", name: "Газпром", shortName: "Газпром" },
+  { secid: "YDEX", board: "TQBR", name: "Яндекс", shortName: "Яндекс" },
+  { secid: "X5", board: "TQBR", name: "X5", shortName: "X5" },
+  { secid: "OZON", board: "TQBR", name: "Ozon", shortName: "Ozon" },
+  { secid: "MOEX", board: "TQBR", name: "Московская биржа", shortName: "Мосбиржа" },
+  { secid: "GMKN", board: "TQBR", name: "Норникель", shortName: "Норникель" },
 ];
 
 // Облигации: ОФЗ (режим TQOB). Номинал, НКД, купон и погашение — из ISS (worker), расписание выплат — bondization.

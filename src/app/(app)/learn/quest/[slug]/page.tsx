@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ChoiceQuestRunner } from "@/components/learning/quest-choice";
-import { StoryQuestRunner } from "@/components/learning/quest-story";
+import { ScenesQuestRunner } from "@/components/learning/quest-scenes";
 import { stepHref } from "@/lib/learning/path";
 import { getStep } from "@/lib/learning/service";
 import { requireReadyPlayer } from "@/lib/player";
@@ -19,7 +19,7 @@ async function Quest({ params }: { params: Promise<{ slug: string }> }) {
   return step.quest.type === "choice" ? (
     <ChoiceQuestRunner slug={step.slug} quest={step.quest} caption={caption} next={step.next} />
   ) : (
-    <StoryQuestRunner slug={step.slug} quest={step.quest} caption={caption} next={step.next} />
+    <ScenesQuestRunner slug={step.slug} quest={step.quest} caption={caption} next={step.next} />
   );
 }
 

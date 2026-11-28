@@ -7,9 +7,9 @@
 import { useState } from "react";
 import { OptionButton, LETTERS, QuestCover, QuestEnd, QuestReward, finishQuest, type QuestFinish } from "@/components/learning/quest-shared";
 import { BottomBar, CloseLink, Segments, primaryBtn } from "@/components/learning/ui";
-import { learning } from "@/config/economy";
 import { formatInt } from "@/lib/format";
 import type { ChoiceQuest } from "@/lib/learning/content";
+import { questReward } from "@/lib/learning/scoring";
 import { cn } from "@/lib/utils";
 
 const MEDAL = { gold: { bg: "#f5b50b", label: "Золотой значок" }, silver: { bg: "#c9c9c4", label: "Серебряный значок" }, bronze: { bg: "#c0814a", label: "Бронзовый значок" } };
@@ -61,7 +61,7 @@ export function ChoiceQuestRunner({ slug, quest, caption, next }: { slug: string
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const n = quest.rounds.length;
-  const bestXp = learning.quest.bestXp.choice;
+  const { completeXp, bestXp } = questReward(slug);
 
   const restart = () => {
     setStep(0);
@@ -79,7 +79,7 @@ export function ChoiceQuestRunner({ slug, quest, caption, next }: { slug: string
         caption={caption}
         title={quest.title}
         paragraphs={[quest.description]}
-        chips={[`+${learning.quest.completeXp} XP за прохождение`, `+${bestXp} XP за каждый лучший вариант`]}
+        chips={[`+${completeXp} XP за прохождение`, `+${bestXp} XP за каждый лучший вариант`]}
         note="XP начисляются только в первый раз."
         onStart={() => setStep(1)}
       />
@@ -220,7 +220,7 @@ export function ChoiceQuestRunner({ slug, quest, caption, next }: { slug: string
           </button>
         </div>
       ) : (
-        <QuestReward finish={finish} breakdown={`${learning.quest.completeXp} за прохождение + ${best * bestXp} за лучшие варианты`} />
+        <QuestReward finish={finish} breakdown={`${completeXp} за прохождение + ${best * bestXp} за лучшие варианты`} />
       )}
 
       {quest.bridge && (

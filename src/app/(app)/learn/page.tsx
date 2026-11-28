@@ -4,7 +4,7 @@ import { IconBolt, IconCheck, IconChevronDown, IconLock, IconTimer, IconTrophy }
 import { learning } from "@/config/economy";
 import { formatInt, plural } from "@/lib/format";
 import { activeBlock, examHref, practiceUnlocked, stepHref, type LearningPath, type PathBlock, type PathStep } from "@/lib/learning/path";
-import { lessonTestMaxXp } from "@/lib/learning/scoring";
+import { lessonTestMaxXp, questReward } from "@/lib/learning/scoring";
 import { getLearningOverview } from "@/lib/learning/service";
 import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ const KIND_LABEL = { LESSON: "Урок", TEST: "Тест", QUEST: "Квест" }
 function reward(s: PathStep) {
   if (s.kind === "LESSON") return `+${learning.lessonRead.xp + lessonTestMaxXp(s.questions || undefined)} XP`;
   if (s.kind === "TEST") return `+${learning.blockTest.xp} XP`;
-  return `от +${learning.quest.completeXp} XP`;
+  return `от +${questReward(s.slug).completeXp} XP`;
 }
 
 function stepSub(s: PathStep) {

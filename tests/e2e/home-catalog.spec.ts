@@ -51,7 +51,7 @@ test.describe("Главная, Каталог и статья по макета�
     await expect(page).toHaveURL(/\/market\/catalog\?sector=oilgas/);
     await expect(page.getByRole("heading", { name: "Каталог акций" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Нефть и газ" })).toBeVisible();
-    await expect(page.getByTestId("catalog-count")).toHaveText("6 акций");
+    await expect(page.getByTestId("catalog-count")).toHaveText("3 акции");
     await page.getByRole("link", { name: "Назад" }).click();
     await expect(page).toHaveURL(/\/$/);
 
@@ -85,8 +85,9 @@ test.describe("Главная, Каталог и статья по макета�
 
     await page.getByRole("button", { name: "Фильтры" }).click();
     await page.getByRole("listbox", { name: "Сектор" }).getByRole("option", { name: "ИТ-сектор" }).click();
-    await expect(page.getByTestId("catalog-count")).toHaveText("1 акция");
+    await expect(page.getByTestId("catalog-count")).toHaveText("2 акции");
     await expect(page.getByRole("link", { name: /Яндекс/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ozon/ })).toBeVisible();
 
     await page.getByRole("searchbox", { name: "Поиск по каталогу" }).fill("сбер");
     await expect(page.getByText("Ничего не нашлось")).toBeVisible();

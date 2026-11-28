@@ -3,7 +3,7 @@
 //  - тест урока: xpPerCorrect за каждый верный ответ первой завершённой попытки (до +50);
 //  - тест блока: blockTest.xp за первую сдачу;
 //  - финальный тест: exam.xp и exam.rubliks за первую сдачу;
-//  - квест: completeXp + bestXp[тип] за каждое лучшее решение — за первое прохождение до конца.
+//  - квест: completeXp + bestXp за каждое лучшее решение (свои числа у каждого квеста) — за первое прохождение до конца.
 
 import { learning, levelForXp, levels } from "@/config/economy";
 
@@ -26,11 +26,15 @@ export function lessonTestMaxXp(questions: number = learning.lessonTest.question
   return questions * learning.lessonTest.xpPerCorrect;
 }
 
-export type QuestType = keyof typeof learning.quest.bestXp;
+/** Награда квеста (slug шага): XP за прохождение и за каждое лучшее решение. */
+export function questReward(slug: string) {
+  return learning.quest.rewards[slug] ?? learning.quest.default;
+}
 
 /** XP за квест: за прохождение и за каждое лучшее решение. */
-export function questXp(type: QuestType, best: number) {
-  return learning.quest.completeXp + Math.max(0, best) * learning.quest.bestXp[type];
+export function questXp(slug: string, best: number) {
+  const r = questReward(slug);
+  return r.completeXp + Math.max(0, best) * r.bestXp;
 }
 
 /** Награды за уровни, пройденные при переходе с `from` на `to` (рамки и рублики). */

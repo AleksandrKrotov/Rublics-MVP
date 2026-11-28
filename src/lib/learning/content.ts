@@ -184,59 +184,113 @@ const choiceQuestSchema = z.object({
   bridge: z.string().max(400).optional(),
 });
 
+// «Квест-сцены» (1.8, 2.7, 2.10): сцены с выбором, учебный портфель из одной или нескольких бумаг,
+// советы другу, итоги и «А если бы…». Логика — src/lib/learning/quest-scenes.ts.
+
+/** Бумаги, в которые идёт покупка: номера из assets (поровну между ними) или "held" — те, что уже есть. */
+const targets = z.union([z.array(z.number().int().min(0)).min(1), z.literal("held")]).optional();
 const action = z.discriminatedUnion("t", [
   z.object({ t: z.literal("none") }),
-  z.object({ t: z.literal("all") }),
-  z.object({ t: z.literal("amt"), v: z.number().positive() }),
-  z.object({ t: z.literal("borrowAll"), v: z.number().positive() }),
-  z.object({ t: z.literal("borrow"), v: z.number().positive() }),
-  z.object({ t: z.literal("fee"), v: z.number().positive() }),
-  z.object({ t: z.literal("target"), v: z.number().nonnegative() }),
+  /** Купить на все свободные деньги (from: "any" — вместе со вкладом). */
+  z.object({ t: z.literal("all"), assets: targets, from: z.enum(["cash", "any"]).optional() }),
+  /** Купить на сумму v. */
+  z.object({ t: z.literal("amt"), v: z.number().positive(), assets: targets }),
+  /** Занять v и купить на все деньги. */
+  z.object({ t: z.literal("borrowAll"), v: z.number().positive(), assets: targets }),
+  /** Занять v и купить на эти v. */
+  z.object({ t: z.literal("borrow"), v: z.number().positive(), assets: targets }),
+  /** Заплатить v «за сигналы» и купить на все деньги. */
+  z.object({ t: z.literal("fee"), v: z.number().positive(), assets: targets }),
+  /** Довести позицию бумаги asset до суммы v (докупить или продать лишнее). */
+  z.object({ t: z.literal("target"), v: z.number().nonnegative(), asset: z.number().int().min(0).optional() }),
+  /** Отложить v на покупку акций (дальше — split). */
+  z.object({ t: z.literal("budget"), v: z.number().positive() }),
+  /** Купить на отложенное (budget) в долях w по бумагам; остаток вернётся в свободные. */
+  z.object({ t: z.literal("split"), w: z.array(z.number().nonnegative()).min(1) }),
+  /** Продать все бумаги (или только assets). */
+  z.object({ t: z.literal("sell"), assets: z.array(z.number().int().min(0)).min(1).optional() }),
+  /** Положить на вклад: без v — продать всё и положить всё; с v — сначала продать sell (если бумаг хватает), иначе свободные и пропорционально бумаги. */
+  z.object({ t: z.literal("deposit"), v: z.number().positive().optional(), sell: z.array(z.number().int().nonnegative()).optional() }),
 ]);
-export type StoryAction = z.infer<typeof action>;
+export type SceneAction = z.infer<typeof action>;
 
-const storyQuestSchema = z.object({
-  type: z.literal("story"),
-  ticker: short(12),
-  company: short(40),
-  /** Короткое название в падежах: «Лупа», «в Лупе», «акций Лупы». */
-  names: z.object({ short: short(30), in: short(30), of: short(30) }),
+const verdict = z.enum(["best", "ok", "trap"]);
+const scenesQuestSchema = z.object({
+  type: z.literal("scenes"),
   title: short(80),
-  description: z.array(short(400)).min(1),
-  coverChat: z.array(short(60)).max(6),
+  description: z.array(short(500)).min(1),
+  coverChat: z.array(short(60)).max(6).default([]),
   note: short(200),
-  startCash: z.number().positive(),
-  /** Цены: старт (до сцены 1) и в день каждой сцены, последняя — цена на день итогов. */
-  prices: z.array(z.number().positive()).min(3),
+  /** Бумаги: цены — до первой сцены и в день каждой сцены (последняя — цена на день итогов). */
+  assets: z
+    .array(
+      z.object({
+        ticker: short(12),
+        name: short(40),
+        /** Короткое название в падежах: «Лупа», «в Лупе», «акций Лупы». */
+        short: short(30),
+        in: short(30).optional(),
+        of: short(30).optional(),
+        prices: z.array(z.number().positive()).min(3),
+      }),
+    )
+    .min(1)
+    .max(4),
+  /** Старт: свободные деньги и, если есть, бумаги (по ценам до первой сцены). */
+  start: z.object({ cash: z.number().nonnegative(), shares: z.array(z.number().int().nonnegative()).optional() }),
   finalDay: z.number().int().positive(),
   /** Сцена «самого страшного дня» (номер с 1) — в итогах. */
   worstScene: z.number().int().min(1),
+  /** Счётчик лучших решений: «❄ Хладнокровие», «✓ Расчёт». */
+  counter: z.object({ name: short(30), icon: short(4) }),
+  labels: z
+    .object({
+      debt: short(40).default("Долг"),
+      extra: short(40).default("Заплачено"),
+      extraFinal: short(40).optional(),
+      budget: short(40).default("Отложено на акции"),
+      worst: short(40).default("Самый страшный день"),
+    })
+    .default({ debt: "Долг", extra: "Заплачено", budget: "Отложено на акции", worst: "Самый страшный день" }),
+  /** Вклад: простые проценты в конце срока; в стоимость счёта входит без процентов. */
+  deposit: z.object({ label: short(30), rate: z.number().positive().max(1), months: z.number().int().positive(), payDay: z.number().int().positive() }).optional(),
+  /** Деньги с датой (поездка, взнос): хватает ли их в итогах. */
+  goal: z.object({ label: short(30), amount: z.number().positive(), day: z.number().int().positive() }).optional(),
   colors: z.record(z.string(), z.string().regex(/^#[0-9a-fA-F]{6}$/)).default({}),
   scenes: z
     .array(
       z.object({
-        day: z.number().int().positive(),
+        day: z.number().int().nonnegative(),
         title: short(40),
-        delta: short(40),
+        delta: short(60),
         up: z.boolean(),
         /** Совет другому (решение не меняет твой счёт). */
         advice: z.object({ who: short(30), initial: short(2) }).optional(),
+        /** Плашка сцены вместо «Твоё решение» / «Совет: …» и подпись над счётом. */
+        label: short(40).optional(),
+        accountNote: short(80).optional(),
+        /** Итог этой сцены отдельной карточкой на экране итогов (текст — outcome варианта). */
+        recap: z.object({ title: short(60), note: short(300) }).optional(),
         source: short(60),
         help: short(200),
         question: short(200),
+        /** Справка перед чатом (цифры компаний). */
+        brief: z.array(short(300)).max(5).optional(),
         chat: z.array(z.tuple([short(40), short(300)])).min(1),
         /** Порядок вариантов на экране (номера из options). */
         order: z.array(z.number().int().min(0)),
         options: z
           .array(
             z.object({
-              text: short(240),
-              verdict: z.enum(["best", "ok", "trap"]),
+              text: short(300),
+              verdict,
               trap: z.string().max(80),
               action,
               reaction: short(300),
-              why: short(600),
+              why: short(700),
               outcome: z.string().max(300).optional(),
+              /** Текст, если купить было не на что. */
+              noCash: short(120).optional(),
             }),
           )
           .min(2)
@@ -246,21 +300,40 @@ const storyQuestSchema = z.object({
     )
     .min(1),
   whatIf: z.object({
-    prices: z.array(z.number().positive()).length(3),
-    rows: z.array(z.object({ name: short(80), you: z.boolean().optional(), shares: z.number().default(0), cash: z.number().default(0), debt: z.number().default(0) })).min(2),
-    honest: short(500),
+    title: short(100).optional(),
+    text: short(300).optional(),
+    /** Подписи столбцов (по умолчанию — цена и «так вышло»). */
+    labels: z.array(short(30)).length(3).optional(),
+    /** Три набора цен на день итогов: число (одна бумага) или цены по бумагам. */
+    prices: z.array(z.union([z.number().positive(), z.array(z.number().positive()).min(1)])).length(3),
+    rows: z
+      .array(
+        z.object({
+          name: short(80),
+          you: z.boolean().optional(),
+          shares: z.union([z.number(), z.array(z.number())]).default(0),
+          cash: z.number().default(0),
+          deposit: z.number().default(0),
+          debt: z.number().default(0),
+        }),
+      )
+      .min(2),
+    honest: short(600),
+    /** Дополнительные таблицы (например, «при другой ставке»). */
+    tables: z.array(z.object({ title: short(120), head: z.array(short(40)).min(2).max(6), rows: z.array(z.array(short(40)).min(2).max(6)).min(1).max(6), note: short(300).optional() })).optional(),
   }),
   /** Итог по числу лучших решений: первый, где best <= max. */
   tiers: z.array(z.object({ max: z.number().int().min(0), name: short(60), text: short(400), tone: z.enum(["green", "violet", "red"]) })).min(1),
-  adviceNote: short(300),
+  adviceTitle: short(60).optional(),
+  adviceNote: short(300).optional(),
   noTraps: short(300),
-  takeaways: z.array(z.object({ title: short(60), text: short(200) })).min(1),
+  takeaways: z.array(z.object({ title: short(80), text: short(200) })).min(1),
   bridge: z.string().max(400).optional(),
 });
 
-const questSchema = z.discriminatedUnion("type", [choiceQuestSchema, storyQuestSchema]);
+const questSchema = z.discriminatedUnion("type", [choiceQuestSchema, scenesQuestSchema]);
 export type ChoiceQuest = z.infer<typeof choiceQuestSchema>;
-export type StoryQuest = z.infer<typeof storyQuestSchema>;
+export type ScenesQuest = z.infer<typeof scenesQuestSchema>;
 export type Quest = z.infer<typeof questSchema>;
 
 // ── итоговые типы ──
@@ -310,6 +383,30 @@ export function parseLessonMarkdown(source: string, file: string) {
   return { ...fm, body };
 }
 
+/** Согласованность квеста-сцен: цены по сценам, порядок вариантов, номера бумаг в действиях. */
+function checkScenesQuest(q: ScenesQuest, file: string) {
+  const n = q.scenes.length;
+  const na = q.assets.length;
+  for (const a of q.assets) if (a.prices.length !== n + 1) throw new ContentError(`${file}: у «${a.name}» цен должно быть на одну больше, чем сцен (${n + 1})`);
+  if (q.start.shares && q.start.shares.length !== na) throw new ContentError(`${file}: start.shares — по числу бумаг (${na})`);
+  if (q.worstScene > n) throw new ContentError(`${file}: worstScene больше числа сцен`);
+  const assetOk = (i: number) => Number.isInteger(i) && i >= 0 && i < na;
+  for (const [i, sc] of q.scenes.entries()) {
+    const ok = sc.order.length === sc.options.length && [...sc.order].sort().every((v, k) => v === k);
+    if (!ok) throw new ContentError(`${file}: сцена ${i + 1} — order должен перечислять все варианты по одному разу`);
+    for (const o of sc.options) {
+      const a = o.action;
+      const list = "assets" in a && Array.isArray(a.assets) ? a.assets : a.t === "target" ? [a.asset ?? 0] : [];
+      if (!list.every(assetOk)) throw new ContentError(`${file}: сцена ${i + 1} — в действии номер бумаги вне assets`);
+      if ((a.t === "split" && a.w.length !== na) || (a.t === "deposit" && a.sell && a.sell.length !== na))
+        throw new ContentError(`${file}: сцена ${i + 1} — w / sell по числу бумаг (${na})`);
+      if (a.t === "deposit" && !q.deposit) throw new ContentError(`${file}: сцена ${i + 1} — вклад без настройки deposit`);
+    }
+  }
+  for (const p of q.whatIf.prices) if (Array.isArray(p) ? p.length !== na : na !== 1) throw new ContentError(`${file}: whatIf.prices — по цене на каждую бумагу`);
+  for (const r of q.whatIf.rows) if (Array.isArray(r.shares) ? r.shares.length !== na : na !== 1 && r.shares !== 0) throw new ContentError(`${file}: whatIf «${r.name}» — shares по числу бумаг`);
+}
+
 function uniqueIds(questions: ContentQuestion[], file: string) {
   const seen = new Set<string>();
   for (const q of questions) {
@@ -355,14 +452,7 @@ export function loadCourse(testSize: number, dir = CONTENT_DIR): ContentBlock[] 
         const file = path.join(dir, "quests", `${s.slug}.json`);
         if (!fs.existsSync(file)) throw new ContentError(`${courseFile}: нет квеста quests/${s.slug}.json`);
         const quest = check(questSchema, readJson(file), file);
-        if (quest.type === "story") {
-          if (quest.prices.length !== quest.scenes.length + 1) throw new ContentError(`${file}: цен должно быть на одну больше, чем сцен`);
-          for (const [i, sc] of quest.scenes.entries()) {
-            const ok = sc.order.length === sc.options.length && [...sc.order].sort().every((v, k) => v === k);
-            if (!ok) throw new ContentError(`${file}: сцена ${i + 1} — order должен перечислять все варианты по одному разу`);
-          }
-          if (quest.worstScene > quest.scenes.length) throw new ContentError(`${file}: worstScene больше числа сцен`);
-        }
+        if (quest.type === "scenes") checkScenesQuest(quest, file);
         return { ...base, title: s.title ?? quest.title, quest };
       }
 

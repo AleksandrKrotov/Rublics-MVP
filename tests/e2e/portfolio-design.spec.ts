@@ -26,8 +26,8 @@ test.describe.serial("экраны Портфеля", () => {
     await page.getByRole("searchbox", { name: "Поиск ценных бумаг" }).fill("газ");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/market\/catalog\?q=/);
-    await expect(page.getByText("2 акции")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Газпром нефть/ })).toBeVisible();
+    await expect(page.getByText("1 акция")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Газпром/ })).toBeVisible();
     await expect(nav).toHaveCount(0);
 
     // Избранное: пусто → отметили две бумаги → сортировка по цене в обе стороны
