@@ -16,7 +16,7 @@ export async function GET() {
   });
   const items = rows.map((r) => {
     const p = r.payload as Partial<AchievementNotice>;
-    return { id: r.id, code: String(p.code ?? ""), title: String(p.title ?? ""), coins: Number(p.coins ?? 0) };
+    return { id: r.id, code: String(p.code ?? ""), title: String(p.title ?? ""), coins: Number(p.coins ?? 0), xp: Number(p.xp ?? 0) };
   });
   return Response.json({ items }, { headers: { "Cache-Control": "private, no-store" } });
 }

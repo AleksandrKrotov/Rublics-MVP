@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation";
 import { CoinIcon } from "@/components/coin-badge";
 import { ACHIEVEMENTS_EVENT } from "@/lib/achievement-events";
 
-type Notice = { id: string; code: string; title: string; coins: number };
+type Notice = { id: string; code: string; title: string; coins: number; xp?: number };
 
 const SHOW_MS = 6000;
 const TROPHY = "M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3";
@@ -82,9 +82,14 @@ export function AchievementToast() {
             <span className="text-xs font-medium opacity-80">Новая ачивка</span>
             <span className="truncate text-[15px] font-semibold">{current.title}</span>
           </span>
-          {current.coins > 0 && (
-            <span className="ml-auto flex flex-none items-center gap-1 text-sm font-semibold">
-              <CoinIcon size={18} />+{current.coins}
+          {(current.coins > 0 || (current.xp ?? 0) > 0) && (
+            <span className="ml-auto flex flex-none flex-col items-end gap-0.5 text-sm font-semibold">
+              {current.coins > 0 && (
+                <span className="flex items-center gap-1">
+                  <CoinIcon size={18} />+{current.coins}
+                </span>
+              )}
+              {(current.xp ?? 0) > 0 && <span className="text-xs">+{current.xp} XP</span>}
             </span>
           )}
         </Link>

@@ -1,6 +1,8 @@
 // Достижения: условия каждого типа (чистые правила), монеты по редкости, витрина, каталог.
 import { describe, expect, it } from "vitest";
-import { achievements as cfg, coins, profile } from "@/config/economy";
+import { achievements as cfg, coins, learning, levelForXp, levels, profile } from "@/config/economy";
+import { loadCourse } from "@/lib/learning/content";
+import { lessonTestXp, questXp } from "@/lib/learning/scoring";
 import {
   cleanStreak,
   diversification,
@@ -33,6 +35,7 @@ function facts(over: Partial<AchievementFacts> = {}): AchievementFacts {
     examsPassed: [],
     examBlocks: ["b1", "b2"],
     lessonsRead: 0,
+    lessonsTotal: 14,
     buys: [],
     stopLossPlaced: false,
     positions: [],
@@ -67,7 +70,7 @@ describe("каталог достижений", () => {
 
   it("target в каталоге — из economy.ts", () => {
     const target = (code: string) => catalog.find((a) => a.code === code)!.target;
-    expect(target("bookworm")).toBe(cfg.bookwormLessons);
+    expect(target("bookworm")).toBeUndefined(); // число уроков курса ставит seed
     expect(target("patient")).toBe(cfg.patientDays);
     expect(target("strategist")).toBe(cfg.strategistDays);
     expect(target("week_in")).toBe(cfg.streakWeek);
@@ -110,9 +113,11 @@ describe("обучение", () => {
     expect(result("academic", facts({ examBlocks: [], examsPassed: [] })).done).toBe(false);
   });
 
-  it("Книжный червь — 25 прочитанных уроков, прогресс не больше цели", () => {
+  it("Книжный червь — прочитаны все уроки курса, прогресс не больше их числа", () => {
     expect(result("bookworm", facts({ lessonsRead: 7 }))).toEqual({ progress: 7, done: false });
-    expect(result("bookworm", facts({ lessonsRead: 30 }))).toEqual({ progress: 25, done: true });
+    expect(result("bookworm", facts({ lessonsRead: 14 }))).toEqual({ progress: 14, done: true });
+    expect(result("bookworm", facts({ lessonsRead: 16 }))).toEqual({ progress: 14, done: true });
+    expect(result("bookworm", facts({ lessonsRead: 0, lessonsTotal: 0 })).done).toBe(false);
   });
 
   it("Тест? Какой тест? — 0 верных в тесте", () => {
@@ -188,5 +193,42 @@ describe("витрина", () => {
     const s = showcaseOf(items);
     expect(s).toHaveLength(profile.showcaseSlots);
     expect(s.map((x) => x?.code ?? null)).toEqual([null, "a", null]);
+  });
+});
+
+describe("XP за достижения (временно для кейс-чемпионата)", () => {
+  // Достижения, которых не получить в первый же день: нужно ждать
+  const WAITING = ["week_in", "month_on_exchange", "patient", "strategist", "returned"];
+  const firstDay = catalog.filter((a) => a.enabled !== false && !WAITING.includes(a.code));
+  const xpOf = (list: typeof catalog) => list.reduce((sum, a) => sum + cfg.xp[a.rarity], 0);
+
+  it("оба блока «хорошо» + все достижения первого дня = 10-й уровень", () => {
+    // Максимум курса — по контенту, как в расчёте порогов уровней (tests/unit/learning.test.ts)
+    const course = loadCourse(learning.lessonTest.questions);
+    const courseMax = course.reduce(
+      (total, b) =>
+        total +
+        b.steps.reduce<number>((sum, s) => {
+          if (s.kind === "lesson") return sum + learning.lessonRead.xp + lessonTestXp(s.questions.length, true);
+          if (s.kind === "test") return sum + learning.blockTest.xp;
+          const q = s.quest!;
+          return sum + questXp(s.slug, q.type === "choice" ? q.rounds.length : q.scenes.length);
+        }, learning.exam.xp),
+      0,
+    );
+    const good = Math.round(0.9 * courseMax);
+    expect(good).toBe(1260);
+    expect(firstDay.map((a) => a.code).sort()).toEqual(
+      ["academic", "bookworm", "clean_streak", "excellent", "first_bond", "first_step", "first_trade", "graduate", "insurance", "mistakes_fixed", "not_one_basket", "state_creditor", "what_test"],
+    );
+    expect(levelForXp(good)).toBe(7);
+    expect(levelForXp(good + xpOf(firstDay))).toBe(levels.max);
+    // Запас: и без достижений «за ошибки» (мем, «Работа над ошибками») — тоже 10-й
+    expect(levelForXp(good + xpOf(firstDay.filter((a) => a.code !== "what_test" && a.code !== "mistakes_fixed")))).toBe(levels.max);
+  });
+
+  it("XP по редкости — из economy.ts, пороги уровней прежние", () => {
+    expect(cfg.xp).toEqual({ BRONZE: 100, SILVER: 200, GOLD: 300, LEGEND: 500, MEME: 50 });
+    expect(levels.thresholds).toEqual([0, 100, 250, 450, 700, 950, 1200, 1600, 2300, 3300]);
   });
 });

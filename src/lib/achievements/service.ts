@@ -4,9 +4,11 @@
 // checkAchievements: факты игрока → правила (rules.ts) → в одной транзакции под блокировкой кошелька:
 //  - прогресс неполученных («3/5»);
 //  - получено: unlockedAt ставится только если был NULL (повтор и параллельный вызов не выдадут второй раз),
-//    монеты — grantRewards с ключом achievement:<code> (уникальность в БД), уведомление для тоста.
+//    монеты — grantRewards с ключом achievement:<code>, XP — achievement_xp:<code> (уникальность в БД;
+//    уровень пересчитывает grantRewards), уведомление для тоста.
+// XP за достижения — временно для кейс-чемпионата (achievements.xp в economy.ts).
 
-import { coins } from "@/config/economy";
+import { achievements as achievementCfg, coins } from "@/config/economy";
 import { Prisma } from "@/generated/prisma/client";
 import type { AchievementRarity } from "@/generated/prisma/enums";
 import type { Db } from "@/lib/db-client";
@@ -14,7 +16,19 @@ import { grantRewards, type Reward } from "@/lib/learning/rewards";
 import { testPassed } from "@/lib/learning/scoring";
 import { evaluate, RULES, type AchievementFacts } from "@/lib/achievements/rules";
 
-export type UnlockedAchievement = { code: string; title: string; rarity: AchievementRarity; coins: number };
+export type UnlockedAchievement = { code: string; title: string; rarity: AchievementRarity; coins: number; xp: number };
+
+/** Уроки курса для «Книжного червя»: активные, не «Скоро». */
+export const COURSE_LESSONS_WHERE = { isActive: true, comingSoon: false, kind: "LESSON" } as const;
+
+const xpReward = (code: string, rarity: AchievementRarity): Reward => ({
+  currency: "XP",
+  amount: achievementCfg.xp[rarity],
+  source: "ACHIEVEMENT",
+  key: `achievement_xp:${code}`,
+  refType: "achievement",
+  refId: code,
+});
 
 /** Payload уведомления ACHIEVEMENT (тост «Новая ачивка»). */
 export type AchievementNotice = UnlockedAchievement;
@@ -25,7 +39,7 @@ type BlockMeta = { examSoon?: boolean } | null;
 export async function loadFacts(db: Db, userId: string, now = new Date()): Promise<AchievementFacts> {
   const portfolio = await db.portfolio.findUnique({ where: { userId }, select: { id: true } });
   const pid = portfolio?.id ?? "";
-  const [tests, exams, blocks, lessonsRead, buys, stopLoss, positions, snapshots, streak, days] = await Promise.all([
+  const [tests, exams, blocks, lessonsRead, lessonsTotal, buys, stopLoss, positions, snapshots, streak, days] = await Promise.all([
     db.testAttempt.findMany({
       where: { userId, kind: "TEST", finishedAt: { not: null }, lessonId: { not: null } },
       select: { lessonId: true, correct: true, total: true, isFirstAttempt: true, finishedAt: true },
@@ -35,7 +49,8 @@ export async function loadFacts(db: Db, userId: string, now = new Date()): Promi
       where: { isActive: true, questions: { some: { kind: "EXAM" } } },
       select: { id: true, meta: true },
     }),
-    db.lessonProgress.count({ where: { userId, readAt: { not: null } } }),
+    db.lessonProgress.count({ where: { userId, readAt: { not: null }, lesson: COURSE_LESSONS_WHERE } }),
+    db.lesson.count({ where: COURSE_LESSONS_WHERE }),
     db.trade.findMany({
       where: { portfolioId: pid, side: "BUY" },
       select: { instrument: { select: { type: true, isOfz: true } } },
@@ -56,6 +71,7 @@ export async function loadFacts(db: Db, userId: string, now = new Date()): Promi
     examsPassed: [...new Set(exams.filter((e) => e.blockId && testPassed(e.correct, e.total)).map((e) => e.blockId!))],
     examBlocks: blocks.filter((b) => !(b.meta as BlockMeta)?.examSoon).map((b) => b.id),
     lessonsRead,
+    lessonsTotal,
     buys: buys.map((b) => ({ type: b.instrument.type, isOfz: b.instrument.isOfz })),
     stopLossPlaced: stopLoss > 0,
     positions: positions.map((p) => ({ instrumentId: p.instrumentId, sector: p.instrument.sector, holdingSince: p.lastSellAt ?? p.openedAt })),
@@ -107,17 +123,13 @@ export async function checkAchievements(
           SET progress = EXCLUDED.progress, "unlockedAt" = EXCLUDED."unlockedAt"
           WHERE user_achievements."unlockedAt" IS NULL
         RETURNING "unlockedAt"`;
-      if (r.done && rows[0]?.unlockedAt) unlocked.push({ code: a.code, title: a.title, rarity: a.rarity, coins: coins.achievement[a.rarity] });
+      if (r.done && rows[0]?.unlockedAt) unlocked.push({ code: a.code, title: a.title, rarity: a.rarity, coins: coins.achievement[a.rarity], xp: achievementCfg.xp[a.rarity] });
     }
     if (unlocked.length === 0) return [];
-    const rewards: Reward[] = unlocked.map((u) => ({
-      currency: "COIN",
-      amount: u.coins,
-      source: "ACHIEVEMENT",
-      key: `achievement:${u.code}`,
-      refType: "achievement",
-      refId: u.code,
-    }));
+    const rewards: Reward[] = unlocked.flatMap((u): Reward[] => [
+      { currency: "COIN", amount: u.coins, source: "ACHIEVEMENT", key: `achievement:${u.code}`, refType: "achievement", refId: u.code },
+      xpReward(u.code, u.rarity),
+    ]);
     await grantRewards(tx, userId, rewards);
     if (notify) {
       await tx.notification.createMany({
@@ -150,4 +162,35 @@ export async function checkAllPlayers(db: Db, opts: { notify?: boolean; now?: Da
     }
   }
   return awarded;
+}
+
+/**
+ * Доначисление XP за достижения, полученные до того, как достижения стали давать XP (seed).
+ * Один раз: ключ achievement_xp:<code> — тот же, что при выдаче, повтор ничего не начислит.
+ * Уровень (и награды за новые уровни) пересчитывает grantRewards. Возвращает, сколько XP начислено.
+ */
+export async function backfillAchievementXp(db: Db, opts: { userIds?: string[] } = {}) {
+  const rows = await db.userAchievement.findMany({
+    where: {
+      unlockedAt: { not: null },
+      user: { kind: "PLAYER", wallet: { isNot: null } },
+      ...(opts.userIds ? { userId: { in: opts.userIds } } : {}),
+    },
+    select: { userId: true, achievement: { select: { code: true, rarity: true } } },
+  });
+  const byUser = new Map<string, Reward[]>();
+  for (const r of rows) {
+    const list = byUser.get(r.userId) ?? [];
+    list.push(xpReward(r.achievement.code, r.achievement.rarity));
+    byUser.set(r.userId, list);
+  }
+  let xp = 0;
+  for (const [userId, rewards] of byUser) {
+    try {
+      xp += (await db.$transaction((tx) => grantRewards(tx, userId, rewards))).xp;
+    } catch (error) {
+      console.error(`XP за достижения игрока ${userId}:`, error instanceof Error ? error.message : error);
+    }
+  }
+  return xp;
 }

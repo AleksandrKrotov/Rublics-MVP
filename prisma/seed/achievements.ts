@@ -4,7 +4,7 @@ import type {
 } from "../../src/generated/prisma/enums";
 import { achievements as cfg } from "../../src/config/economy";
 
-// Каталог: 27 достижений. Награда — монеты по редкости (coins.achievement в src/config/economy.ts),
+// Каталог: 27 достижений. Награда — монеты (coins.achievement) и XP (achievements.xp, временно) по редкости,
 // условия — src/lib/achievements/rules.ts (по code). enabled: false — функция ещё не готова
 // (челленджи, викторина, рейтинг, друзья): не показываем и не выдаём. hidden — «???» до получения.
 export type AchievementSeed = {
@@ -25,7 +25,7 @@ export const achievements: AchievementSeed[] = [
   { code: "mistakes_fixed", title: "Работа над ошибками", description: "Пересдай несданный тест без единой ошибки.", category: "LEARNING", rarity: "BRONZE" },
   { code: "clean_streak", title: "Чистая серия", description: `Сдай ${cfg.cleanStreakTests} тестов подряд без ошибок с первой попытки.`, category: "LEARNING", rarity: "SILVER", target: cfg.cleanStreakTests },
   { code: "graduate", title: "Выпускник", description: "Сдай первый финальный тест блока.", category: "LEARNING", rarity: "SILVER" },
-  { code: "bookworm", title: "Книжный червь", description: `Прочитай ${cfg.bookwormLessons} уроков.`, category: "LEARNING", rarity: "GOLD", target: cfg.bookwormLessons },
+  { code: "bookworm", title: "Книжный червь", description: "Прочитай все уроки курса.", category: "LEARNING", rarity: "GOLD" }, // target — число уроков, ставит seed
   { code: "academic", title: "Академик", description: "Сдай финальные тесты всех блоков обучения.", category: "LEARNING", rarity: "LEGEND" },
   { code: "time_machine", title: "Машина времени", description: "Пройди первый челлендж.", category: "LEARNING", rarity: "BRONZE", enabled: false },
   { code: "future_sight", title: "Взгляд в будущее", description: "5 челленджей подряд с лучшим решением.", category: "LEARNING", rarity: "GOLD", target: 5, enabled: false },

@@ -7,7 +7,7 @@ import { bonds, instruments } from "./seed/instruments";
 import { seedLearning } from "./seed/learning";
 import { syncLevels } from "./seed/levels";
 import { seedNews } from "./seed/news";
-import { checkAllPlayers } from "../src/lib/achievements/service";
+import { backfillAchievementXp, checkAllPlayers, COURSE_LESSONS_WHERE } from "../src/lib/achievements/service";
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -44,14 +44,18 @@ async function main() {
 
   const learning = await seedLearning(db);
   const news = await seedNews(db);
+  // «Книжный червь» — все уроки курса: прогресс «N из всех уроков»
+  await db.achievement.update({ where: { code: "bookworm" }, data: { target: await db.lesson.count({ where: COURSE_LESSONS_WHERE }) } });
   const relevelled = await syncLevels(db);
   // Достижения существующим игрокам — по уже сделанному, без тостов (повтор ничего не выдаёт)
   const awarded = await checkAllPlayers(db, { notify: false });
+  // XP за достижения, полученные раньше (временно для кейс-чемпионата): один раз, уровень пересчитывается
+  const backfilledXp = await backfillAchievementXp(db);
 
   console.log(
     `seed: ${achievements.length} достижений, ${instruments.length} акций, ${bonds.length} облигаций, ` +
       `обучение: ${learning.blocks} блок(ов), ${learning.lessons} урок(ов), ${learning.questions} вопрос(ов), новости: ${news}, ` +
-      `уровень пересчитан у ${relevelled} игрок(ов), выдано достижений: ${awarded}`,
+      `уровень пересчитан у ${relevelled} игрок(ов), выдано достижений: ${awarded}, доначислено XP за достижения: ${backfilledXp}`,
   );
 }
 

@@ -82,7 +82,7 @@ test.describe.serial("достижения и монеты", () => {
     // Не полученное: прогресс в карточке
     await page.getByRole("link", { name: /Достижения/ }).click();
     await page.getByTestId("achievement-bookworm").click();
-    await expect(page.getByTestId("achievement-sheet")).toContainText("Прогресс: 0/25");
+    await expect(page.getByTestId("achievement-sheet")).toContainText(`Прогресс: 0/${sql(`select target from achievements where code = 'bookworm'`)[0]}`);
     await expect(page.getByTestId("achievement-sheet")).not.toContainText("Витрина в профиле");
     await player.context.close();
   });

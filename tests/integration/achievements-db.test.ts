@@ -5,8 +5,8 @@
 
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { coins } from "@/config/economy";
-import { checkAchievements } from "@/lib/achievements/service";
+import { achievements as achievementCfg, coins, levels } from "@/config/economy";
+import { backfillAchievementXp, checkAchievements } from "@/lib/achievements/service";
 import { setShowcase } from "@/lib/achievements/showcase";
 import { grantCharacterCoins } from "@/lib/coins";
 import { createPrismaClient } from "@/lib/db-client";
@@ -96,6 +96,23 @@ describe.skipIf(!available)("достижения на БД", () => {
     expect(results.flat().filter((a) => a.code === "first_trade")).toHaveLength(1);
     expect(await coinsOf(userId)).toBe(coins.achievement.BRONZE);
     expect(await db.ledgerEntry.count({ where: { userId, idempotencyKey: "achievement:first_trade" } })).toBe(1);
+    expect(await db.ledgerEntry.count({ where: { userId, idempotencyKey: "achievement_xp:first_trade" } })).toBe(1);
+    expect((await db.wallet.findUniqueOrThrow({ where: { userId } })).xp).toBe(achievementCfg.xp.BRONZE);
+  });
+
+  it("доначисление XP за полученные раньше достижения — один раз, уровень пересчитан", async () => {
+    const { userId } = await newPlayer();
+    // До XP за достижения: 3 250 XP (9-й уровень), «Академик» уже получен, но XP за него не начислялся
+    await db.wallet.update({ where: { userId }, data: { xp: 3250, level: 9 } });
+    const academic = await db.achievement.findUniqueOrThrow({ where: { code: "academic" } });
+    await db.userAchievement.create({ data: { userId, achievementId: academic.id, progress: 2, unlockedAt: NOW } });
+
+    expect(await backfillAchievementXp(db, { userIds: [userId] })).toBe(achievementCfg.xp.LEGEND);
+    expect(await backfillAchievementXp(db, { userIds: [userId] })).toBe(0);
+    const wallet = await db.wallet.findUniqueOrThrow({ where: { userId } });
+    expect(wallet.xp).toBe(3250 + achievementCfg.xp.LEGEND);
+    expect(wallet.level).toBe(levels.max);
+    expect(await db.ledgerEntry.count({ where: { userId, idempotencyKey: "achievement_xp:academic" } })).toBe(1);
   });
 
   it("тесты: первый шаг, отличник и мем; монеты по редкости; без тостов при notify: false", async () => {

@@ -94,7 +94,13 @@ function completeSteps(email: string, slugs: string[]) {
 }
 
 const ledger = (email: string, cond: string) => Number(sql(`select count(*) from ledger_entries where "userId" = '${userIdOf(email)}' and ${cond}`)[0]);
-const walletXp = (email: string) => Number(sql(`select xp from wallets where "userId" = '${userIdOf(email)}'`)[0]);
+// XP в кошельке за учёбу: без XP за достижения (временно для кейс-чемпионата они тоже дают XP)
+const walletXp = (email: string) =>
+  Number(
+    sql(
+      `select w.xp - coalesce((select sum(amount) from ledger_entries l where l."userId" = w."userId" and l.currency = 'XP' and l.source = 'ACHIEVEMENT'), 0) from wallets w where w."userId" = '${userIdOf(email)}'`,
+    )[0],
+  );
 
 test.describe.serial("обучение", () => {
   test("урок дочитан: +10 XP один раз — и при повторе, и при 5 параллельных запросах", async ({ browser }) => {
@@ -454,7 +460,8 @@ test.describe.serial("обучение в браузере", () => {
 
     await page.goto("/learn");
     await expect(page.getByTestId("trail-why-invest")).toHaveAttribute("data-locked", "false");
-    await expect(page.getByText("Уровень 2")).toBeVisible();
+    // + XP за достижения (временно для кейс-чемпионата): «Первый шаг» и мем за 0 верных → 260 XP, 3-й уровень
+    await expect(page.getByText("Уровень 3")).toBeVisible();
     await p.context.close();
   });
 

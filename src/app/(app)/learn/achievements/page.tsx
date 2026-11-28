@@ -104,7 +104,7 @@ async function Progress({ searchParams }: PageProps<"/learn/achievements">) {
       ) : (
         <div className="flex flex-col gap-2" data-testid="levels-list">
           <span className="px-1 pb-1 text-[13px] leading-[1.4] text-t2">
-            Уровень растёт за XP: их дают уроки, тесты и экзамены. Каждый новый уровень открывает награды.
+            Уровень растёт за XP: их дают уроки, тесты, экзамены и достижения. Каждый новый уровень открывает награды.
           </span>
           {Array.from({ length: levels.max }, (_, i) => i + 1).map((n) => {
             const cur = n === level.level;

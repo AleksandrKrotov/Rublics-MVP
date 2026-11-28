@@ -20,7 +20,9 @@ export type AchievementFacts = {
   examsPassed: string[];
   /** Блоки, у которых есть финальный тест (не «Скоро»). */
   examBlocks: string[];
+  /** Прочитанные уроки курса (активные, не «Скоро») и сколько их всего. */
   lessonsRead: number;
+  lessonsTotal: number;
   /** Покупки (без погашений). */
   buys: { type: string; isOfz: boolean }[];
   /** Хоть раз выставлен стоп-лосс. */
@@ -112,7 +114,8 @@ export const RULES: Record<string, Rule> = {
     return s.max >= cfg.cleanStreakTests ? count(s.max, cfg.cleanStreakTests) : count(s.current, cfg.cleanStreakTests);
   },
   graduate: (f) => flag(f.examsPassed.length > 0),
-  bookworm: (f) => count(f.lessonsRead, cfg.bookwormLessons),
+  // «Книжный червь»: прочитаны все уроки курса (прогресс — до числа уроков)
+  bookworm: (f) => ({ progress: Math.min(f.lessonsRead, f.lessonsTotal), done: f.lessonsTotal > 0 && f.lessonsRead >= f.lessonsTotal }),
   academic: (f) => {
     const passed = new Set(f.examsPassed);
     const done = f.examBlocks.length > 0 && f.examBlocks.every((b) => passed.has(b));
