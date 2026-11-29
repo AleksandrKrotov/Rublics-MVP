@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth as authConfig } from "@/config/economy";
-import { LegalConsent, type LegalConsentValue } from "@/components/legal-consent";
+import { CheckBox, LegalConsent, type LegalConsentValue } from "@/components/legal-consent";
 import { authClient } from "@/lib/auth-client";
+import { LOGIN_CONSENT } from "@/lib/login-consent";
 import { safeNextPath, stepWithNext } from "@/lib/safe-redirect";
 import { formatCountdown, maskEmail } from "@/lib/login-format";
 import { secondsFromNow, useNow } from "@/lib/use-now";
@@ -89,14 +90,15 @@ function Hero() {
 
 /**
  * Вход по коду на почту (макет «0 · Вход по почте»).
- * Обе галочки обязательны; после входа согласие записывается в БД (acceptLoginConsent).
- * Возраст спрашиваем после входа на /welcome — только новым игрокам.
+ * Три галочки обязательны (документы, персональные данные, «Мне исполнилось 14 лет»):
+ * без них код не отправляется ни здесь, ни на сервере. После входа отметки пишутся в БД (acceptLoginConsent).
  */
 export function LoginForm() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState<LegalConsentValue>({ terms: false, personalData: false });
+  const [age, setAge] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -107,13 +109,18 @@ export function LoginForm() {
 
   const trimmed = email.trim();
   const emailValid = EMAIL_RE.test(trimmed);
-  const consentOk = consent.terms && consent.personalData;
+  const consentOk = consent.terms && consent.personalData && age;
   const ready = emailValid && consentOk;
 
   async function sendCode() {
     setPending(true);
     setError(null);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: trimmed, type: "sign-in" });
+    // Галочки уходят вместе с запросом: сервер без всех трёх код не отправит
+    const { error } = await authClient.emailOtp.sendVerificationOtp({
+      email: trimmed,
+      type: "sign-in",
+      ...LOGIN_CONSENT,
+    } as { email: string; type: "sign-in" });
     setPending(false);
     if (error) {
       setError(errorText(error));
@@ -136,9 +143,9 @@ export function LoginForm() {
       setCode("");
       return;
     }
-    // Галочки со страницы входа → журнал согласий. Не вышло — /welcome спросит ещё раз.
-    const consent = await acceptLoginConsent({ termsAccepted: true, personalDataAccepted: true }).catch(() => null);
-    // Новому игроку ещё нужны /welcome или тест: ссылку, открытую до входа, несём через них
+    // Галочки со страницы входа → журнал согласий и отметка 14+. Не вышло — /welcome спросит ещё раз.
+    const consent = await acceptLoginConsent(LOGIN_CONSENT).catch(() => null);
+    // Новому игроку ещё нужны опрос и персонаж: ссылку, открытую до входа, несём через них
     const step = consent && consent.ok ? consent.step : null;
     router.replace(step ? stepWithNext(step, nextPath()) : nextPath());
     router.refresh();
@@ -201,9 +208,12 @@ export function LoginForm() {
 
           <div className="flex flex-col gap-3">
             <LegalConsent value={consent} onChange={setConsent} showErrors={attempted} />
+            <CheckBox checked={age} onChange={setAge} invalid={attempted && !age}>
+              Мне исполнилось 14 лет
+            </CheckBox>
             {attempted && !consentOk && (
               <span role="alert" className="px-1 text-[13px] font-medium text-[#b91c1c]">
-                Отметь оба пункта, чтобы получить код
+                Отметь все три пункта, чтобы получить код
               </span>
             )}
           </div>

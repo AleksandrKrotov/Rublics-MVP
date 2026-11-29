@@ -6,6 +6,7 @@ import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
 import { auth as authConfig } from "@/config/economy";
 import { db } from "@/lib/db";
+import { hasLoginConsent } from "@/lib/login-consent";
 import { sendLoginCode } from "@/lib/mailer";
 import { clearOtpCooldown, reserveOtpSend } from "@/lib/otp-cooldown";
 import { clientIpFromHeaders, normalizeEmail, reserveOtpSendQuota } from "@/lib/otp-send-limit";
@@ -50,6 +51,14 @@ export const auth = betterAuth({
     // Атомарная бронь: параллельные запросы не проскочат паузу.
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== SEND_OTP_PATH) return;
+      // Без трёх галочек экрана входа (документы, персональные данные, 14 лет) код не отправляем.
+      // Проверка до брони паузы и счётчиков: отказ ничего не расходует.
+      if (!hasLoginConsent(ctx.body)) {
+        throw new APIError("BAD_REQUEST", {
+          code: "CONSENT_REQUIRED",
+          message: "Отметь все три пункта, чтобы получить код.",
+        });
+      }
       const email = String(ctx.body?.email ?? "").toLowerCase().slice(0, 320);
       const type = String(ctx.body?.type ?? "").slice(0, 32);
       const reservation = await reserveOtpSend(type, email);

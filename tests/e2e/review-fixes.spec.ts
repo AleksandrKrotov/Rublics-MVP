@@ -6,6 +6,7 @@ import {
   callAction,
   captureAction,
   checkLegalConsent,
+  otpBody,
   nickSuffix,
   order,
   randomUUID,
@@ -32,7 +33,7 @@ test.describe("исправления по ревью", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/welcome/);
     await expect(page.getByRole("heading", { name: "Добро пожаловать!" })).toBeVisible();
-    await page.getByText("Мне есть 14 лет").click();
+    await page.getByText("Мне исполнилось 14 лет").click();
     await checkLegalConsent(page);
     await page.getByRole("button", { name: "Продолжить" }).click();
     // Профиль создан заново — следующий шаг входа: вступительный опрос
@@ -123,7 +124,7 @@ test.describe("исправления по ревью", () => {
         await route.continue();
       }
     });
-    await page.getByText("Мне есть 14 лет").click();
+    await page.getByText("Мне исполнилось 14 лет").click();
     await checkLegalConsent(page);
     const [response] = await Promise.all([
       page.waitForResponse((r) => r.request().method() === "POST" && Boolean(r.request().headers()["next-action"])),
@@ -167,7 +168,7 @@ test.describe("исправления по ревью", () => {
           fetch(`${BASE}/api/auth/email-otp/send-verification-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json", Origin: BASE },
-            body: JSON.stringify({ email, type: "sign-in" }),
+            body: JSON.stringify(otpBody(email)),
           }).then((r) => r.status),
         ),
       );

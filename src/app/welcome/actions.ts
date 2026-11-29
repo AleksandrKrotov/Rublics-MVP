@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { parseInput } from "@/lib/action-input";
 import { recordConsent } from "@/lib/consent";
-import { db } from "@/lib/db";
 import { consentNeeds, pendingEntryStep, requirePlayer } from "@/lib/player";
 import { safeNextPath, stepWithNext } from "@/lib/safe-redirect";
 
@@ -16,7 +15,11 @@ const input = z.object({
   next: z.string().max(2048).nullish(),
 });
 
-/** Фиксирует возраст (один раз) и согласие с документами текущей версии (журнал ConsentRecord). */
+/**
+ * Запасной шаг: согласие с документами новой версии (сменилась auth.consentVersion) или
+ * отметки, которые не записались после входа. Возраст — только у тех, у кого его нет
+ * (игроки до галочки 14+ на входе); новый игрок отмечает его на экране входа.
+ */
 export async function acceptConsent(raw: z.input<typeof input>) {
   const { user, profile } = await requirePlayer();
   const parsed = parseInput(input, raw);
@@ -35,12 +38,7 @@ export async function acceptConsent(raw: z.input<typeof input>) {
     };
   }
 
-  if (needs.needConsent) await recordConsent(user.id);
-  if (needs.needAge)
-    await db.profile.update({
-      where: { userId: user.id },
-      data: { ageConfirmedAt: new Date() },
-    });
+  await recordConsent(user.id, { consent: needs.needConsent, age: needs.needAge });
   const step = await pendingEntryStep(user.id);
   redirect(step ? stepWithNext(step, next) : safeNextPath(next ?? null));
 }

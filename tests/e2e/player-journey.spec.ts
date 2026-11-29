@@ -10,7 +10,7 @@ test.describe.serial("новый игрок", () => {
 
   test.afterAll(() => setMarketOpen(null));
 
-  test("слайды → вход по коду → /welcome → опрос → результат → персонаж и ник → Главная → покупка → продажа", async ({ page }) => {
+  test("слайды → вход по коду (три галочки) → опрос → результат → персонаж и ник → Главная → покупка → продажа", async ({ page }) => {
     // ── Глубокая ссылка без входа — сразу на вход с ?next= ──
     await page.goto("/market");
     await expect(page).toHaveURL(/\/login\?next=%2Fmarket/);
@@ -29,17 +29,10 @@ test.describe.serial("новый игрок", () => {
     await expect(page.getByRole("heading", { name: "Многопользовательский режим" })).toBeVisible();
     await page.getByRole("button", { name: "Продолжить" }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("checkbox")).toHaveCount(2);
+    await expect(page.getByRole("checkbox")).toHaveCount(3);
     await loginViaUi(page, email, { goto: false });
 
-    // ── Новый игрок → возраст (согласие с документами уже дано на входе) ──
-    await expect(page).toHaveURL(/\/welcome/);
-    await expect(page.getByRole("heading", { name: "Добро пожаловать!" })).toBeVisible();
-    await expect(page.getByRole("checkbox")).toHaveCount(1);
-    const continueBtn = page.getByRole("button", { name: "Продолжить" });
-    await expect(continueBtn).toBeDisabled();
-    await page.getByText("Мне есть 14 лет").click();
-    await continueBtn.click();
+    // ── Новый игрок: согласия и возраст отмечены на входе — /welcome не нужен, сразу опрос ──
 
     // ── Опрос: 7 вопросов, ответы из макета «0.2.1» → Исследователь, Средний ──
     await expect(page).toHaveURL(/\/survey/);

@@ -36,7 +36,7 @@ export function ConsentForm({ needAge, needConsent }: Props) {
       <div className="flex flex-col gap-3">
         {needAge && (
           <CheckBox checked={age} onChange={setAge}>
-            Мне есть 14 лет
+            Мне исполнилось 14 лет
           </CheckBox>
         )}
         {needConsent && <LegalConsent value={consent} onChange={setConsent} />}

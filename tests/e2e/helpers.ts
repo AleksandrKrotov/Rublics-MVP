@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 import { auth, housing } from "../../src/config/economy";
+import { LOGIN_CONSENT } from "../../src/lib/login-consent";
 
 const ROOT = path.resolve(__dirname, "../..");
 export const BASE = process.env.E2E_BASE_URL ?? "http://localhost";
@@ -49,17 +50,26 @@ export async function loginCode(email: string): Promise<string> {
   throw new Error(`Нет кода входа для ${email} в логах app`);
 }
 
-/** Обе обязательные галочки согласия (вход и /welcome). */
+/** Две галочки документов (вход и /welcome). */
 export async function checkLegalConsent(page: Page) {
   await page.getByRole("checkbox", { name: "Принимаю Пользовательское соглашение и Политику конфиденциальности" }).click();
   await page.getByRole("checkbox", { name: "Даю согласие на обработку персональных данных" }).click();
 }
 
+/** Все три обязательные галочки экрана входа: документы и «Мне исполнилось 14 лет». */
+export async function checkLoginConsent(page: Page) {
+  await checkLegalConsent(page);
+  await page.getByRole("checkbox", { name: "Мне исполнилось 14 лет" }).click();
+}
+
+/** Тело запроса кода, как у формы входа: почта и три галочки (без них сервер код не отправит). */
+export const otpBody = (email: string) => ({ email, type: "sign-in", ...LOGIN_CONSENT });
+
 /** Вход через интерфейс: почта и галочки → код из логов. goto: false — экран входа уже открыт. */
 export async function loginViaUi(page: Page, email: string, { goto = true }: { goto?: boolean } = {}) {
   if (goto) await page.goto("/login");
   await page.getByLabel("Электронная почта").fill(email);
-  await checkLegalConsent(page);
+  await checkLoginConsent(page);
   await page.getByRole("button", { name: "Получить код" }).click();
   await expect(page.getByText("Введи код из письма")).toBeVisible();
   const code = await loginCode(email);
@@ -94,18 +104,18 @@ export async function apiPlayer(
   const email = uniqueEmail(tag);
   // Лимит Better Auth по IP (auth.ipRateLimit) — настоящая защита; весь прогон идёт с одного IP,
   // поэтому при 429 ждём окно и повторяем, а не ослабляем лимит
-  let send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+  let send = await request.post("/api/auth/email-otp/send-verification-otp", { data: otpBody(email) });
   for (let i = 0; send.status() === 429 && i < 3; i++) {
     // Лимит отправки кодов на IP за час (auth.otpSendLimits) — весь прогон идёт с одного адреса,
     // а почта у каждого игрока своя: сбрасываем только счётчики IP и повторяем сразу
     if ((await send.json().catch(() => null))?.code === "SEND_LIMIT") {
       sql(`delete from otp_send_counters where key like 'ip:%'`);
-      send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+      send = await request.post("/api/auth/email-otp/send-verification-otp", { data: otpBody(email) });
       continue;
     }
     const wait = Number(send.headers()["x-retry-after"] ?? send.headers()["retry-after"] ?? 30);
     await new Promise((r) => setTimeout(r, (Math.min(Math.max(wait, 1), 65) + 1) * 1000));
-    send = await request.post("/api/auth/email-otp/send-verification-otp", { data: { email, type: "sign-in" } });
+    send = await request.post("/api/auth/email-otp/send-verification-otp", { data: otpBody(email) });
   }
   expect(send.ok(), `код входа: ${send.status()}`).toBeTruthy();
   const signIn = await request.post("/api/auth/sign-in/email-otp", { data: { email, otp: await loginCode(email) } });
