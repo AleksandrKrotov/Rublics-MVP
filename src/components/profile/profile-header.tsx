@@ -1,8 +1,14 @@
 // Шапка профиля и вкладки — макеты «13 · Профиль — Обзор» и «15.5 · Профиль нового игрока».
-// Персонаж, жильё, лига, «Изменить образ» и «Настройки» — следующие задачи: места-заглушки без чисел.
+// Персонаж — Profile.baseLook (макет «15.3»), «Изменить образ» → /profile/look, «Настройки» → /profile/settings.
+// Жильё — по уровню (src/content/housing.ts), надетые предметы и интерьер — гардероб. Лига — позже.
 import Link from "next/link";
+import { CharacterFace, CharacterFigure } from "@/components/character/figure";
+import { HousingScene } from "@/components/character/housing";
 import { CoinBadge } from "@/components/coin-badge";
-import { IconFlame, IconProfile } from "@/components/icons";
+import { IconFlame } from "@/components/icons";
+import type { Look } from "@/content/character";
+import type { InteriorSlot } from "@/content/wardrobe";
+import type { OutfitColors } from "@/lib/wardrobe/rules";
 import { levels } from "@/config/economy";
 import { formatDateNumeric, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -10,11 +16,15 @@ import { cn } from "@/lib/utils";
 type Header = {
   coins: number;
   nickname: string;
+  look: Look;
+  outfit: OutfitColors;
+  home: { stage: number; name: string; interior: Partial<Record<InteriorSlot, string>> };
   joinedAt: Date;
   level: { level: number; title: string; xp: number; levelXp: number; levelNeed: number | null; nextLevelXp: number | null };
   streak: { current: number };
 };
 
+const ICON_HOME = "M4 11l8-7 8 7v9h-5v-6H9v6H4z";
 const ICON_CAL = "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4";
 const ICON_SHIRT = "M8 4l-5 3 2 4 2-1v10h10V10l2 1 2-4-5-3a4 4 0 01-8 0z";
 const ICON_GEAR =
@@ -61,16 +71,17 @@ export function ProfileHeader({ data }: { data: Header }) {
 
   return (
     <div className="-mx-4 -mt-6 flex flex-col">
-      {/* Место под персонажа и жильё (следующие задачи) */}
-      <div
-        className="relative flex h-[300px] items-center justify-center overflow-hidden bg-[linear-gradient(180deg,#ede7f5_0%,#fce2e1_100%)]"
-        data-testid="profile-hero"
-      >
-        <span className="flex flex-col items-center gap-2 text-violet/60">
-          <span className="flex size-24 items-center justify-center rounded-full border-2 border-dashed border-violet/30">
-            <IconProfile size={44} />
-          </span>
-          <span className="text-[13px] font-semibold">Персонаж и жильё — скоро</span>
+      <div className="relative h-[300px] overflow-hidden" data-testid="profile-hero">
+        <HousingScene stage={data.home.stage} interior={data.home.interior} />
+        <div className="absolute bottom-[42px] left-1/2 -ml-[57px] w-[114px]">
+          <CharacterFigure look={data.look} outfit={data.outfit} label={`Персонаж ${data.nickname}`} />
+        </div>
+        <span
+          className="absolute bottom-11 left-4 flex h-7 items-center gap-1.5 rounded-[14px] bg-white/90 px-3 text-xs font-semibold"
+          data-testid="profile-home"
+        >
+          <Svg d={ICON_HOME} className="size-3.5" />
+          {data.home.name}
         </span>
         <CoinBadge coins={data.coins} className="absolute top-3.5 left-4" />
       </div>
@@ -78,8 +89,8 @@ export function ProfileHeader({ data }: { data: Header }) {
       <div className="relative mx-4 -mt-7 flex flex-col gap-3.5 rounded-[28px] bg-white p-4">
         <div className="flex items-center gap-3">
           <span className="flex size-14 flex-none rounded-full p-1" style={{ background: frameColor(level.level) }}>
-            <span className="flex size-12 items-end justify-center overflow-hidden rounded-full bg-violet-soft text-violet">
-              <IconProfile size={40} className="translate-y-1" />
+            <span className="flex size-12 items-end justify-center overflow-hidden rounded-full bg-violet-soft">
+              <CharacterFace look={data.look} outfit={data.outfit} size={48} />
             </span>
           </span>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
@@ -127,18 +138,17 @@ export function ProfileHeader({ data }: { data: Header }) {
 
         <div className="flex gap-2">
           {[
-            { label: "Изменить образ", d: ICON_SHIRT },
-            { label: "Настройки", d: ICON_GEAR },
+            { label: "Изменить образ", d: ICON_SHIRT, href: "/profile/look" },
+            { label: "Настройки", d: ICON_GEAR, href: "/profile/settings" },
           ].map((b) => (
-            <span
+            <Link
               key={b.label}
-              aria-disabled
-              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl bg-page px-2 text-[13px] font-semibold whitespace-nowrap text-t2"
+              href={b.href}
+              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-page px-2 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Svg d={b.d} className="size-[18px]" />
               {b.label}
-              <Soon />
-            </span>
+            </Link>
           ))}
         </div>
       </div>
@@ -146,16 +156,16 @@ export function ProfileHeader({ data }: { data: Header }) {
   );
 }
 
-export type ProfileTab = "overview" | "achievements" | "portfolio" | "learning";
-const TABS: { id: ProfileTab | "wardrobe"; label: string; href?: string }[] = [
+export type ProfileTab = "overview" | "achievements" | "portfolio" | "learning" | "wardrobe";
+const TABS: { id: ProfileTab; label: string; href?: string }[] = [
   { id: "overview", label: "Обзор", href: "/profile" },
   { id: "achievements", label: "Достижения", href: "/profile/achievements" },
   { id: "portfolio", label: "Портфель", href: "/profile/portfolio" },
   { id: "learning", label: "Обучение", href: "/profile/learning" },
-  { id: "wardrobe", label: "Гардероб" },
+  { id: "wardrobe", label: "Гардероб", href: "/profile/wardrobe" },
 ];
 
-/** Вкладки профиля. Гардероб — позже («Скоро»). */
+/** Вкладки профиля. */
 export function ProfileTabs({ active }: { active: ProfileTab }) {
   return (
     <nav aria-label="Разделы профиля" className="no-scrollbar -mx-1 mt-4 flex gap-[3px] overflow-x-auto">

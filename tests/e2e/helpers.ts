@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { auth } from "../../src/config/economy";
+import { auth, housing } from "../../src/config/economy";
 
 const ROOT = path.resolve(__dirname, "../..");
 export const BASE = process.env.E2E_BASE_URL ?? "http://localhost";
@@ -66,14 +66,25 @@ export async function loginViaUi(page: Page, email: string) {
   await page.getByRole("textbox", { name: "Код из письма" }).fill(code);
 }
 
+/** Образ персонажа по умолчанию для готовых игроков (src/content/character.ts). */
+export const DEFAULT_LOOK = '{"skin":"beige","hair":"brown","top":"gray"}';
+
+/** Короткий случайный хвост для уникальных ников (ник уникален без учёта регистра). */
+export const nickSuffix = () => String(Math.floor(Math.random() * 900_000) + 100_000);
+
 /**
- * Готовый игрок для API-проверок: вход по коду через API, согласие и тест отмечены в БД.
+ * Готовый игрок для API-проверок: вход по коду через API, согласие, персонаж и тест отмечены в БД.
  * Запросы идут из браузерного контекста — те же cookie и правила, что у настоящего клиента.
  */
 export async function apiPlayer(
   browser: Browser,
   tag: string,
-  { consent = true, onboarding = true }: { consent?: boolean; onboarding?: boolean } = {},
+  {
+    consent = true,
+    character = true,
+    onboarding = true,
+    housingMove = false,
+  }: { consent?: boolean; character?: boolean; onboarding?: boolean; housingMove?: boolean } = {},
 ) {
   // Устройство проекта (Pixel 7 / iPhone 17 Pro Max): экраны проверяются на ширине телефона
   const device = test.info().project.use;
@@ -105,8 +116,16 @@ export async function apiPlayer(
        where "userId" = (select id from users where email = '${esc(email)}')`,
     );
   }
+  if (character) {
+    sql(`update profiles set "baseLook" = '${DEFAULT_LOOK}' where "userId" = (select id from users where email = '${esc(email)}')`);
+  }
   if (onboarding) {
     sql(`update profiles set "onboardingDoneAt" = now() where "userId" = (select id from users where email = '${esc(email)}')`);
+  }
+  if (!housingMove) {
+    // Окно «Новое жильё» (на весь экран) не мешает сценариям, где уровень растёт попутно;
+    // жильё на экране всё равно по уровню. Проверка переезда — apiPlayer(..., { housingMove: true }).
+    sql(`update profiles set "housingStage" = ${housing.stages.length} where "userId" = (select id from users where email = '${esc(email)}')`);
   }
   return { context, request, email };
 }

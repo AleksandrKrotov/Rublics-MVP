@@ -7,12 +7,12 @@ import { parseInput } from "@/lib/action-input";
 import { db } from "@/lib/db";
 import { onboardingInput } from "@/lib/onboarding/input";
 import { computeLevel, computeRoute, validateAnswers } from "@/lib/onboarding/scoring";
-import { requireConsentedPlayer } from "@/lib/player";
+import { requireCharacterPlayer } from "@/lib/player";
 import { safeNextPath } from "@/lib/safe-redirect";
 
 export async function saveOnboarding(raw: z.input<typeof onboardingInput>) {
   // Тест — только после согласия и только один раз (пересмотр профиля — отдельной функцией позже)
-  const { user, profile } = await requireConsentedPlayer();
+  const { user, profile } = await requireCharacterPlayer();
   if (profile.onboardingDoneAt) redirect("/");
 
   const parsed = parseInput(onboardingInput, raw);

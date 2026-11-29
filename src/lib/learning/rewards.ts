@@ -39,7 +39,8 @@ export type GrantResult = {
   levelUps: ReturnType<typeof levelUps>;
 };
 
-async function insertLedger(
+/** Запись журнала с ключом (ON CONFLICT DO NOTHING): true — записано сейчас. Кэш обновляет вызывающий. */
+export async function insertLedger(
   tx: Tx,
   userId: string,
   portfolioId: string | null,

@@ -166,14 +166,52 @@ export function levelForXp(xp: number): number {
 }
 
 // ───────────────────────────── Жильё ─────────────────────────────
-// Стадия не хранится в БД — вычисляется из уровня. В MVP 3 стадии.
+// Стадия вычисляется из уровня (housingStageForLevel). Названия и рисунки — src/content/housing.ts.
+// В профиле хранится только последняя «применённая» стадия (Profile.housingStage) — чтобы показать окно
+// переезда один раз и убрать в инвентарь интерьер, которому нет места (src/lib/wardrobe/housing.ts).
 export const housing = {
   stages: [
-    { stage: 1, minLevel: 1, name: "Сарайчик на курьих ножках" },
-    { stage: 2, minLevel: 5, name: "Комната" },
-    { stage: 3, minLevel: 10, name: "Студия" },
+    { stage: 1, minLevel: 1, name: "Комната" },
+    { stage: 2, minLevel: 3, name: "Студия" },
+    { stage: 3, minLevel: 5, name: "Квартира" },
+    { stage: 4, minLevel: 7, name: "Дом с садом" },
+    { stage: 5, minLevel: 10, name: "Пентхаус" },
   ],
 } as const;
+
+/** Стадия жилья (1…5) по уровню. */
+export function housingStageForLevel(level: number): number {
+  let stage = 1;
+  for (const s of housing.stages) if (level >= s.minLevel) stage = s.stage;
+  return stage;
+}
+
+// ───────────────────────────── Гардероб ─────────────────────────────
+// Предметы, слоты и рисунки — src/content/wardrobe.ts; цены (монеты) — здесь. Цена 0 — стартовый
+// предмет: он есть у всех и не покупается. Покупка и возврат — только через журнал (src/lib/wardrobe/service.ts).
+export const wardrobe = {
+  /** Сколько минут после покупки предмет можно вернуть (монеты возвращаются, предмет снимается). */
+  refundMinutes: 10,
+  prices: {
+    hoodie_base: 0,
+    jeans_dark: 0,
+    sneakers_white: 0,
+    hoodie_violet: 150,
+    cap_red: 80,
+    glasses_round: 60,
+    sneakers_yellow: 120,
+    jeans_blue: 90,
+    sofa_loft: 300,
+    beanie_blue: 50,
+    headphones: 70,
+    cargo_green: 70,
+    poster_rocket: 40,
+    plant_ficus: 50,
+    lamp_floor: 60,
+  },
+} as const;
+
+export type WardrobeItemCode = keyof typeof wardrobe.prices;
 
 // ───────────────────────────── Обучение: XP, монеты, рублики ─────────────────────────────
 // Числа XP — из документов методиста (education/). XP за шаг дорожки — только за первое прохождение
@@ -347,19 +385,6 @@ export const portfolioStrength = {
   concentratedMaxStars: 2,
 } as const;
 
-// ───────────────────────────── Гардероб ─────────────────────────────
-export const wardrobe = {
-  /** Диапазоны цен по редкости, монеты. Легендарные не продаются. */
-  priceRanges: {
-    COMMON: [60, 120],
-    RARE: [250, 400],
-    EPIC: [800, 1_200],
-  },
-  refundWindowMinutes: 10,
-  maxSavingsGoals: 1,
-  /** Подсказка копилки-цели: «это примерно N уроков». */
-  coinsPerLessonEstimate: 50,
-} as const;
 
 // ───────────────────────────── Профиль и аккаунт ─────────────────────────────
 export const profile = {
@@ -368,7 +393,10 @@ export const profile = {
     maxLength: 16,
     pattern: /^[A-Za-zА-Яа-яЁё0-9_]+$/,
     changeCooldownDays: 30,
+    /** Временный ник «Игрок_NNNN»; выбранный ник с этого начинаться не может. */
     tempPrefix: "Игрок_",
+    /** Сколько готовых вариантов ника предлагает экран создания персонажа за раз. */
+    suggestions: 5,
     /** Сколько символов сырого ввода принимает сервер до автофильтра (защита от мусора). */
     maxRawInputLength: 64,
   },
@@ -386,7 +414,10 @@ export const profile = {
   /** Период «Месяц» на графике динамики, дней. */
   monthDays: 30,
   minAge: 14,
+  /** Сколько дней есть на отмену удаления аккаунта; потом worker удаляет все данные игрока. */
   accountDeletionGraceDays: 30,
+  /** Как часто worker ищет аккаунты с истёкшим сроком отмены, минут. */
+  accountDeletionCheckMinutes: 60,
   notifications: { maxPerDay: 1, quietFrom: "21:00", quietTo: "08:00" },
 } as const;
 

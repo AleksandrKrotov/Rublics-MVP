@@ -1,8 +1,10 @@
 // Данные профиля (макеты «13», «13.2», «13.3», «15.5»): шапка, статистика, события, портфель, обучение.
 // Только из того, что уже есть: кошелёк XP, серия, прогресс обучения, попытки тестов, сделки, портфель.
-// Монеты — Wallet.coins; достижения — src/lib/achievements; персонаж и жильё — позже (места-заглушки).
+// Монеты — Wallet.coins; достижения — src/lib/achievements; персонаж — Profile.baseLook;
+// надетые предметы и жильё — src/lib/wardrobe.
 import "server-only";
 import { levelForXp, levels, profile as cfg } from "@/config/economy";
+import { defaultLook, parseLook } from "@/content/character";
 import { db } from "@/lib/db";
 import { getLearningOverview } from "@/lib/learning/service";
 import { examHref, stepHref, type PathBlock } from "@/lib/learning/path";
@@ -11,21 +13,33 @@ import { getPortfolioView } from "@/lib/market/queries";
 import { addDays, dayKeyToDbDate, mskDayKey, mskDayStart } from "@/lib/market/time";
 import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 import { portfolioStrengthOf, type StrengthHolding } from "@/lib/profile/strength";
+import { housingOf } from "@/content/housing";
+import { getWardrobeState } from "@/lib/wardrobe/service";
+import { outfitColors, resolveOutfit } from "@/lib/wardrobe/rules";
 
 /** Шапка профиля: ник, уровень, XP, серия, дата регистрации. */
 export async function getProfileHeader(userId: string) {
-  const [user, overview, streak, wallet] = await Promise.all([
+  const [user, overview, streak, wallet, wardrobe] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { publicId: true, createdAt: true, profile: { select: { nickname: true } } },
+      select: { publicId: true, createdAt: true, profile: { select: { nickname: true, baseLook: true } } },
     }),
     getLearningOverview(userId),
     db.streak.findUnique({ where: { userId }, select: { best: true } }),
     db.wallet.findUnique({ where: { userId }, select: { coins: true } }),
+    getWardrobeState(db, userId),
   ]);
+  const outfit = resolveOutfit(wardrobe.owned, wardrobe.housing.stage);
   return {
     coins: wallet?.coins ?? 0,
     nickname: user.profile?.nickname ?? "",
+    look: parseLook(user.profile?.baseLook) ?? defaultLook,
+    outfit: outfitColors(outfit),
+    home: {
+      stage: wardrobe.housing.stage,
+      name: housingOf(wardrobe.housing.stage).name,
+      interior: Object.fromEntries(Object.entries(outfit.interior).map(([slot, item]) => [slot, item.code])),
+    },
     publicId: user.publicId,
     joinedAt: user.createdAt,
     level: overview.level,

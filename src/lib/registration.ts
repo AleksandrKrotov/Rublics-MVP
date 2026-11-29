@@ -25,7 +25,8 @@ export async function initNewUser(userId: string, publicId: number) {
   await db.$transaction(async (tx) => {
     await tx.profile.upsert({
       where: { userId },
-      create: { userId, nickname, nicknameLower: nickname.toLowerCase() },
+      // Новый игрок живёт в первом жилье: переезд — окно «Новое жильё» (src/lib/wardrobe/housing.ts)
+      create: { userId, nickname, nicknameLower: nickname.toLowerCase(), housingStage: 1 },
       update: {},
     });
     await tx.wallet.upsert({ where: { userId }, create: { userId }, update: {} });

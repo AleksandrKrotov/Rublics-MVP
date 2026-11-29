@@ -25,6 +25,8 @@ const PROFILE_SELECT = {
   consentVersion: true,
   consentAcceptedAt: true,
   onboardingDoneAt: true,
+  baseLook: true,
+  deletionRequestedAt: true,
 } as const;
 
 /**
@@ -49,27 +51,46 @@ export const ensurePlayer = cache(async (userId: string) => {
   return db.profile.findUniqueOrThrow({ where: { userId }, select: PROFILE_SELECT });
 });
 
-export type EntryStep = "/welcome" | "/onboarding" | null;
+export type EntryStep = "/account-deletion" | "/welcome" | "/character" | "/onboarding" | null;
 
-/** Куда отправить игрока до основных разделов: согласие → тест → (null) можно в приложение. */
+/**
+ * Куда отправить игрока до основных разделов:
+ * запрошено удаление → экран отмены; согласие → персонаж и ник → тест → (null) можно в приложение.
+ */
 export async function pendingEntryStep(userId: string): Promise<EntryStep> {
   const profile = await ensurePlayer(userId);
+  if (profile.deletionRequestedAt) return "/account-deletion";
   if (consentNeeds(profile).any) return "/welcome";
+  if (!profile.baseLook) return "/character";
   if (!profile.onboardingDoneAt) return "/onboarding";
   return null;
 }
 
-/** Вошёл и есть профиль (для /welcome и согласия). */
-export async function requirePlayer() {
+/** Вошёл и есть профиль — только для экрана отмены удаления. */
+export async function requirePlayerAnyState() {
   const user = await requireUser();
   const profile = await ensurePlayer(user.id);
   return { user, profile };
 }
 
-/** Вошёл и дал согласие (для теста онбординга). Без согласия — на /welcome. */
+/** Вошёл и есть профиль (для /welcome и согласия). Запрошено удаление — на экран отмены. */
+export async function requirePlayer() {
+  const { user, profile } = await requirePlayerAnyState();
+  if (profile.deletionRequestedAt) redirect("/account-deletion");
+  return { user, profile };
+}
+
+/** Вошёл и дал согласие (для экрана создания персонажа). Без согласия — на /welcome. */
 export async function requireConsentedPlayer() {
   const { user, profile } = await requirePlayer();
   if (consentNeeds(profile).any) redirect("/welcome");
+  return { user, profile };
+}
+
+/** Дал согласие и создал персонажа (для теста онбординга). Без персонажа — на /character. */
+export async function requireCharacterPlayer() {
+  const { user, profile } = await requireConsentedPlayer();
+  if (!profile.baseLook) redirect("/character");
   return { user, profile };
 }
 
@@ -91,6 +112,12 @@ export async function readyPlayerOrResponse(): Promise<
   const user = await getUserOrNull();
   if (!user) return { response: jsonError(401, "UNAUTHORIZED", "Нужно войти.") };
   const step = await pendingEntryStep(user.id);
+  if (step === "/account-deletion") {
+    return { response: jsonError(403, "ACCOUNT_DELETION_PENDING", "Аккаунт ждёт удаления. Отмени удаление, чтобы продолжить.") };
+  }
+  if (step === "/character") {
+    return { response: jsonError(403, "CHARACTER_REQUIRED", "Сначала создай персонажа.") };
+  }
   if (step === "/welcome") {
     return { response: jsonError(403, "CONSENT_REQUIRED", "Сначала подтверди согласие на /welcome.") };
   }

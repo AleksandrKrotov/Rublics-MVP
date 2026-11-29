@@ -5,7 +5,7 @@ import { coins } from "@/config/economy";
 import type { Db } from "@/lib/db-client";
 import { grantRewards } from "@/lib/learning/rewards";
 
-/** +монеты за создание персонажа — один раз за всё время (экран создания персонажа — следующая задача). */
+/** +монеты за создание персонажа — один раз за всё время (экран /character, createCharacter). */
 export async function grantCharacterCoins(db: Db, userId: string) {
   const granted = await db.$transaction((tx) =>
     grantRewards(tx, userId, [

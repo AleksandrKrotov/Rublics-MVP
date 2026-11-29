@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { requireConsentedPlayer } from "@/lib/player";
+import { requireCharacterPlayer } from "@/lib/player";
 import { OnboardingTest } from "./onboarding-test";
 
 async function OnboardingGate() {
-  const { profile } = await requireConsentedPlayer();
+  const { profile } = await requireCharacterPlayer();
   if (profile.onboardingDoneAt) redirect("/");
   return <OnboardingTest />;
 }

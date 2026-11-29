@@ -8,8 +8,9 @@
 //  - задачи не накладываются друг на друга (singleFlight), сбой одной не останавливает остальные;
 //  - перезапуск в любой момент безопасен: снимки идемпотентны, пропущенные дни догоняются по порядку.
 
-import { bonds, marketData, orders, rating } from "@/config/economy";
+import { bonds, marketData, orders, profile, rating } from "@/config/economy";
 import { checkAchievements, checkAllPlayers } from "@/lib/achievements/service";
+import { purgeExpiredAccounts } from "@/lib/account/deletion";
 import { processPayouts } from "@/lib/bonds/payouts";
 import { syncBondSchedules } from "@/lib/bonds/schedule";
 import { executePendingOrders, expireOrders } from "@/lib/trading/orders";
@@ -123,6 +124,12 @@ const snapshotTick = singleFlight("снимки", async () => {
   }
 });
 
+/** Удаление аккаунтов, у которых истёк срок отмены (profile.accountDeletionGraceDays). */
+const accountsTick = singleFlight("удаление аккаунтов", async () => {
+  const deleted = await purgeExpiredAccounts(db);
+  if (deleted > 0) log(`удалено аккаунтов: ${deleted}`);
+});
+
 async function main() {
   log("старт");
   await calendarTick();
@@ -133,6 +140,7 @@ async function main() {
   await betaTick(); // после свечей: бета считается по дневным свечам из БД
   await bondsTick();
   await ordersTick();
+  await accountsTick();
 
   const timers = [
     setInterval(marketTick, 60_000),
@@ -142,6 +150,7 @@ async function main() {
     setInterval(betaTick, 60 * 60_000),
     setInterval(ordersTick, orders.checkSeconds * 1000),
     setInterval(bondsTick, bonds.payoutCheckMinutes * 60_000),
+    setInterval(accountsTick, profile.accountDeletionCheckMinutes * 60_000),
   ];
 
   const stop = async (signal: string) => {

@@ -6,6 +6,7 @@ import {
   callAction,
   captureAction,
   checkLegalConsent,
+  nickSuffix,
   order,
   randomUUID,
   setMarketOpen,
@@ -34,7 +35,8 @@ test.describe("исправления по ревью", () => {
     await page.getByText("Мне есть 14 лет").click();
     await checkLegalConsent(page);
     await page.getByRole("button", { name: "Продолжить" }).click();
-    await expect(page).toHaveURL(/\/onboarding/);
+    // Профиль создан заново — без персонажа: следующий шаг входа
+    await expect(page).toHaveURL(/\/character/);
 
     expect(sql(`select count(*) from profiles where "userId" = '${id}'`)[0]).toBe("1");
     expect(sql(`select cash from portfolios where "userId" = '${id}'`)[0]).toBe("100000.00");
@@ -77,7 +79,7 @@ test.describe("исправления по ревью", () => {
     expect((await player.request.get("/api/market/SBER/bars?tf=day")).status()).toBe(403);
 
     const page = await player.context.newPage();
-    await page.goto("/nickname");
+    await page.goto("/profile/settings/nickname");
     await expect(page).toHaveURL(/\/welcome/);
 
     await callAction(player.request, favorite, [{ secid: "SBER", favorite: true }]);
@@ -92,7 +94,7 @@ test.describe("исправления по ревью", () => {
     expect(res.status()).toBe(403);
     expect((await res.json()).error.code).toBe("ONBOARDING_REQUIRED");
     const page = await player.context.newPage();
-    await page.goto("/nickname");
+    await page.goto("/profile/settings/nickname");
     await expect(page).toHaveURL(/\/onboarding/);
     await player.context.close();
   });
@@ -139,15 +141,17 @@ test.describe("исправления по ревью", () => {
     sql(`update profiles set "nicknameStatus" = 'APPROVED', nickname = 'Старый_Ник', "nicknameLower" = 'старый_ник',
          "nicknameChangedAt" = now() - interval '31 days' where "userId" = '${id}'`);
     const page = await player.context.newPage();
-    await page.goto("/nickname");
-    const action = await captureAction(page, () => page.getByRole("button", { name: "Готово" }).click());
+    await page.goto("/profile/settings/nickname");
+    await page.getByLabel("Новый ник").fill(`Пробный_${nickSuffix()}`);
+    const action = await captureAction(page, () => page.getByRole("button", { name: "Сохранить ник" }).click());
 
     const results = await Promise.all([
-      callAction(player.request, action, ["Тихий_Бык"]),
-      callAction(player.request, action, ["Смелый_Волк"]),
+      callAction(player.request, action, [`Тихий_${nickSuffix()}`]),
+      callAction(player.request, action, [`Смелый_${nickSuffix()}`]),
     ]);
     const bodies = await Promise.all(results.map((r) => r.text()));
-    const rejected = bodies.filter((b) => b.includes("Ник можно сменить")).length;
+    // Ответ успешной смены — страница настроек (там тоже «Ник можно сменить …»), поэтому ищем именно ошибку действия
+    const rejected = bodies.filter((b) => /"error":"Ник (можно сменить|только что изменился)/.test(b)).length;
     expect(rejected).toBe(1);
     await player.context.close();
   });

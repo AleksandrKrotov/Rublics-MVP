@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AchievementToast } from "@/components/achievements/achievement-toast";
 import { BottomNav } from "@/components/bottom-nav";
 import { SplashScreen } from "@/components/splash/splash-screen";
+import { HousingMoveDialog } from "@/components/wardrobe/housing-move";
 import { pendingEntryStep } from "@/lib/player";
 import { requireUser } from "@/lib/session";
 
@@ -28,6 +29,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
       </main>
       <BottomNav />
       <AchievementToast />
+      <HousingMoveDialog />
     </>
   );
 }

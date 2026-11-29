@@ -370,17 +370,25 @@ model Profile {
   userId String @id
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // Ник НЕ уникален: людей различаем по publicId.
+  // Выбранный ник уникален без учёта регистра (nicknameKey); временные «Игрок_NNNN» — без ключа и могут совпадать.
   nickname             String
   nicknameLower        String
+  nicknameKey          String?        @unique // = nicknameLower у выбранного ника, NULL у временного
   nicknameStatus       NicknameStatus @default(TEMP)
   nicknameRejectReason String?
   nicknameChangedAt    DateTime?
 
   characterName     String? // «Меня зовут» — имя персонажа
-  baseLook          Json? // базовый образ из экрана создания персонажа
+  baseLook          Json? // образ из экрана создания персонажа {skin, hair, top} (src/content/character.ts); NULL — персонажа ещё нет
   activeTitleItemId String? // титул из наград; если пусто — титул по уровню
   activeFrameItemId String?
+
+  // Жильё (стадия — из уровня, housingStageForLevel): последняя применённая стадия; NULL — ещё не считали
+  // (существующий игрок: проставляется без окна переезда). housingMovedFrom — окно «Новое жильё» ещё не показано.
+  // housingDisplaced — интерьер, которому не нашлось места в новом жилье (лежит в инвентаре).
+  housingStage     Int?
+  housingMovedFrom Int?
+  housingDisplaced String[] @default([])
 
   // Приватность
   showPortfolioStructure Boolean @default(true)
@@ -402,12 +410,13 @@ model Profile {
   notificationsEnabled Boolean    @default(true)
   leagueTier           LeagueTier @default(BRONZE)
   lastSeenAt           DateTime?
-  deletionRequestedAt  DateTime? // 30 дней на отмену
+  deletionRequestedAt  DateTime? // запрошено удаление: profile.accountDeletionGraceDays на отмену, потом worker удаляет пользователя
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([nicknameLower])
+  @@index([deletionRequestedAt])
   @@map("profiles")
 }
 
@@ -1051,7 +1060,7 @@ model Notification {
 }
 
 // ═════════════════════════════ Гардероб ═════════════════════════════
-// Стадия жилья не хранится — вычисляется из уровня.
+// Item — заготовка под награды сезона (Reward.itemId); магазин гардероба работает по каталогу из контента.
 
 model Item {
   id                   String        @id @default(cuid())
@@ -1066,32 +1075,34 @@ model Item {
   seasonId             String?
   season               Season?       @relation(fields: [seasonId], references: [id])
   image                String?
-  users                UserItem[]
-  goals                SavingsGoal[]
   rewards              Reward[]
 
   @@map("items")
 }
 
+// Купленные предметы гардероба. Каталог (названия, слоты, рисунки) — src/content/wardrobe.ts, цены — wardrobe
+// в economy.ts. Стартовые предметы (цена 0) есть у всех и строк не имеют; надетый платный предмет слота
+// заменяет стартовый. Возврат удаляет строку — предмет можно купить снова (новая строка, новый ключ журнала).
 model UserItem {
+  id              String     @id @default(cuid())
   userId          String
   user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  itemId          String
-  item            Item       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemCode        String
   source          ItemSource
   equipped        Boolean    @default(false)
+  pricePaid       Int        @default(0) // монеты, списанные журналом (item_buy:<id>)
   acquiredAt      DateTime   @default(now())
-  refundableUntil DateTime? // возврат 10 минут
+  refundableUntil DateTime? // покупка в магазине: до этого момента можно вернуть (wardrobe.refundMinutes)
 
-  @@id([userId, itemId])
+  @@unique([userId, itemCode])
   @@map("user_items")
 }
 
+// Копилка-цель: одна на игрока, предмет из каталога.
 model SavingsGoal {
-  userId    String   @id // одна цель на человека
+  userId    String   @id
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  itemId    String
-  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemCode  String
   createdAt DateTime @default(now())
 
   @@map("savings_goals")

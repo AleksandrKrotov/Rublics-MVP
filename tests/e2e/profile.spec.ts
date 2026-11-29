@@ -22,10 +22,10 @@ test.describe.serial("профиль", () => {
     await expect(page.getByTestId("profile-level")).toHaveText("Уровень 1");
     await expect(page.getByText("до уровня 2 нужно ещё", { exact: false })).toBeVisible();
     await expect(page.getByText(/^С нами с \d\d\.\d\d\.\d{4}$/)).toBeVisible();
-    // Гардероб — позже
+    // Вкладки, жильё нового игрока — комната
     const tabs = page.getByRole("navigation", { name: "Разделы профиля" });
-    await expect(tabs.getByRole("link")).toHaveText(["Обзор", "Достижения", "Портфель", "Обучение"]);
-    await expect(tabs.getByText("Гардероб")).toHaveAttribute("aria-disabled", "true");
+    await expect(tabs.getByRole("link")).toHaveText(["Обзор", "Достижения", "Портфель", "Обучение", "Гардероб"]);
+    await expect(page.getByTestId("profile-home")).toHaveText("Комната");
     // Монеты — число в шапке, витрина пустая
     await expect(page.getByTestId("coin-balance").filter({ visible: true })).toHaveText("0");
     await expect(page.getByTestId("profile-showcase")).toContainText("0 из 3 слотов");

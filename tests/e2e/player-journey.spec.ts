@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { cashOf, ledgerSumOf, loginViaUi, positionOf, setMarketOpen, uniqueEmail } from "./helpers";
+import { coins } from "../../src/config/economy";
+import { cashOf, ledgerSumOf, loginViaUi, nickSuffix, positionOf, setMarketOpen, uniqueEmail } from "./helpers";
 
 // Полный путь нового игрока и повторный вход — одним последовательным сценарием.
 test.describe.serial("новый игрок", () => {
@@ -7,7 +8,7 @@ test.describe.serial("новый игрок", () => {
 
   test.afterAll(() => setMarketOpen(null));
 
-  test("вход по коду → /welcome → тест → ник → покупка → продажа → портфель и операции", async ({ page }) => {
+  test("вход по коду → /welcome → персонаж и ник → тест → покупка → продажа → портфель и операции", async ({ page }) => {
     // ── Вход: почта, две обязательные галочки и код ──
     await page.goto("/market");
     await expect(page).toHaveURL(/\/login\?next=%2Fmarket/);
@@ -22,6 +23,20 @@ test.describe.serial("новый игрок", () => {
     await expect(continueBtn).toBeDisabled();
     await page.getByText("Мне есть 14 лет").click();
     await continueBtn.click();
+
+    // ── Персонаж: образ → свой ник → +монеты ──
+    await expect(page).toHaveURL(/\/character/);
+    await expect(page.getByRole("heading", { name: "Собери своего персонажа" })).toBeVisible();
+    await page.getByRole("radio", { name: "Рыжие волосы" }).click();
+    await page.getByRole("button", { name: "Дальше" }).click();
+    await page.getByRole("button", { name: "Хочу свой ник" }).click();
+    const chosen = `Лис_${nickSuffix()}`;
+    await page.getByLabel("Твой ник").fill(chosen);
+    await expect(page.getByText("Подходит")).toBeVisible();
+    await page.getByRole("button", { name: "Готово" }).click();
+    await expect(page.getByRole("heading", { name: `Привет, ${chosen}!` })).toBeVisible();
+    await expect(page.getByTestId("character-coins")).toContainText(`+${coins.characterCreated}`);
+    await page.getByRole("link", { name: "Дальше" }).click();
 
     // ── Тест: 7 вопросов, необязательные пропускаем ──
     await expect(page).toHaveURL(/\/onboarding/);
@@ -50,18 +65,9 @@ test.describe.serial("новый игрок", () => {
     // loginViaUi открывает /login без ссылки — после теста Главная
     await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible();
 
-    // ── Ник: запрещённый отклоняется, сгенерированный принимается ──
-    await page.goto("/nickname");
-    const nick = page.getByLabel("Ник", { exact: true });
-    await nick.fill("Сбер_Фан");
-    await page.getByRole("button", { name: "Готово" }).click();
-    await expect(page.getByText("Названия брендов и банков в нике нельзя.")).toBeVisible();
-    await page.getByRole("button", { name: "Придумать случайный ник" }).click();
-    const chosen = await nick.inputValue();
-    await page.getByRole("button", { name: "Готово" }).click();
-    await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible();
+    // ── Ник из экрана персонажа — в профиле ──
     await page.goto("/profile");
-    await expect(page.getByText(chosen)).toBeVisible();
+    await expect(page.getByTestId("profile-nickname")).toHaveText(chosen);
 
     // ── Покупка 2 лотов SBER (биржа открыта) ──
     setMarketOpen(true);
