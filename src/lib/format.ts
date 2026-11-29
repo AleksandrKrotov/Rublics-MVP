@@ -96,6 +96,18 @@ export function formatOpensAtFull(d: Date, now: Date = new Date()) {
   return `${prefix}, ${formatDateMsk(d)}, в ${formatTimeMsk(d)}`;
 }
 
+/** Время последнего обновления данных: «сегодня в 12:40», «вчера, 27 ноября, в 18:40», «25 ноября в 18:40». */
+export function formatUpdatedAt(d: Date, now: Date = new Date()) {
+  const dayKey = (x: Date) => new Date(x.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const diffDays = Math.round(
+    (new Date(`${dayKey(now)}T00:00:00Z`).getTime() - new Date(`${dayKey(d)}T00:00:00Z`).getTime()) / 86_400_000,
+  );
+  const time = formatTimeMsk(d);
+  if (diffDays === 0) return `сегодня в ${time}`;
+  if (diffDays === 1) return `вчера, ${formatDateMsk(d)}, в ${time}`;
+  return `${formatDateMsk(d, dayKey(d).slice(0, 4) !== dayKey(now).slice(0, 4))} в ${time}`;
+}
+
 /**
  * Строка статуса котировки: идут ли торги и на какой момент цена.
  * open — по расписанию биржи (статус ISS запаздывает на 15 минут); если не передан — по статусу ISS.

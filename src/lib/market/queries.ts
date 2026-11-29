@@ -62,6 +62,8 @@ function quoteDto(q: {
     tradingStatus: q.tradingStatus,
     priceAt: q.priceAt,
     stale: isStale(q),
+    /** Когда биржа отвечала по бумаге в последний раз — для плашки «данные задерживаются». */
+    syncedAt: q.syncedAt.toISOString(),
   };
 }
 export type QuoteDto = ReturnType<typeof quoteDto>;
@@ -164,9 +166,11 @@ export async function getPortfolioView(userId: string) {
   let positionsValue = ZERO;
   let positionsDay = ZERO;
   let anyStale = false;
+  let lastSyncedAt: Date | null = null;
   const positions = portfolio.positions.map((p) => {
     const q = p.instrument.quote;
     if (isStale(q)) anyStale = true;
+    if (q && (!lastSyncedAt || q.syncedAt > lastSyncedAt)) lastSyncedAt = q.syncedAt;
     const price = q?.last ?? p.avgPrice; // нет котировки — оцениваем по цене покупки
     // Стоимость облигации — с текущим НКД из ISS (как у брокера); акции — без НКД
     const accrued = p.instrument.type === "BOND" ? (p.instrument.accruedInterest ?? ZERO) : ZERO;
@@ -232,6 +236,7 @@ export async function getPortfolioView(userId: string) {
     day: { abs: dayChange.toFixed(2), pct: dayBase.gt(0) ? Number(dayChange.div(dayBase).mul(100)) : 0 },
     allTime: { abs: allTime.toFixed(2), pct: deposits.gt(0) ? Number(allTime.div(deposits).mul(100)) : 0 },
     anyStale,
+    lastSyncedAt: (lastSyncedAt as Date | null)?.toISOString() ?? null,
     positions,
   };
 }

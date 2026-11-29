@@ -1,4 +1,5 @@
 import { AlertTriangle, Clock } from "lucide-react";
+import { StaleDataNotice } from "@/components/market/stale-notice";
 import { formatOpensAt, quoteStatusText } from "@/lib/format";
 import type { MarketView, QuoteDto } from "@/lib/market/queries";
 
@@ -15,12 +16,7 @@ export function QuoteStatus({ quote, market }: { quote: QuoteDto | null; market?
   return (
     <div className="space-y-1 text-[13px] text-t2">
       <p>{quoteStatusText(quote, market?.open)}</p>
-      {quote.stale && (
-        <p className="flex items-center gap-1.5 text-neg">
-          <AlertTriangle className="size-4" aria-hidden />
-          Данные биржи задерживаются — обновим, как только они появятся
-        </p>
-      )}
+      {quote.stale && <StaleDataNotice syncedAt={quote.syncedAt} className="mt-2" />}
     </div>
   );
 }

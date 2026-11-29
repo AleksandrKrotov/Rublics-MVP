@@ -13,7 +13,7 @@ import { levels } from "@/config/economy";
 import { formatDateNumeric, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Header = {
+type OwnHeader = {
   coins: number;
   nickname: string;
   look: Look;
@@ -23,6 +23,11 @@ type Header = {
   level: { level: number; title: string; xp: number; levelXp: number; levelNeed: number | null; nextLevelXp: number | null };
   streak: { current: number };
 };
+
+/** Шапка чужого профиля (макет «14»): без монет, XP и кнопок. */
+type PublicHeader = Omit<OwnHeader, "coins" | "level"> & { level: { level: number; title: string }; demo: boolean };
+
+type HeaderProps = { data: OwnHeader; publicView?: false } | { data: PublicHeader; publicView: true };
 
 const ICON_HOME = "M4 11l8-7 8 7v9h-5v-6H9v6H4z";
 const ICON_CAL = "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4";
@@ -63,11 +68,12 @@ function frameColor(level: number) {
   return reached === "gold" ? "#e6a800" : reached === "silver" ? "#9ca3af" : reached === "bronze" ? "#b45309" : "#d4d4cf";
 }
 
-export function ProfileHeader({ data }: { data: Header }) {
-  const { level, streak } = data;
+export function ProfileHeader(props: HeaderProps) {
+  const { data } = props;
+  const { streak } = data;
+  const own = props.publicView ? null : props.data;
+  const level = data.level;
   const tone = levelTone(level.level);
-  const pct = level.levelNeed ? Math.min(100, (level.levelXp / level.levelNeed) * 100) : 100;
-  const left = level.nextLevelXp != null ? level.nextLevelXp - level.xp : 0;
 
   return (
     <div className="-mx-4 -mt-6 flex flex-col">
@@ -83,7 +89,7 @@ export function ProfileHeader({ data }: { data: Header }) {
           <Svg d={ICON_HOME} className="size-3.5" />
           {data.home.name}
         </span>
-        <CoinBadge coins={data.coins} className="absolute top-3.5 left-4" />
+        {own && <CoinBadge coins={own.coins} className="absolute top-3.5 left-4" />}
       </div>
 
       <div className="relative mx-4 -mt-7 flex flex-col gap-3.5 rounded-[28px] bg-white p-4">
@@ -97,34 +103,32 @@ export function ProfileHeader({ data }: { data: Header }) {
             <h1 className="max-w-full truncate text-[22px] leading-[1.15] font-bold" data-testid="profile-nickname">
               {data.nickname}
             </h1>
-            <span className="text-sm text-t2">{level.title}</span>
+            <span className="flex items-center gap-1.5 text-sm text-t2">
+              {level.title}
+              {props.publicView && props.data.demo && (
+                <span className="flex h-5 items-center rounded-lg bg-violet-soft px-1.5 text-[11px] font-semibold text-violet" data-testid="profile-demo">
+                  Демо
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span
-            className="flex size-9 flex-none items-center justify-center rounded-full text-base font-bold text-white"
-            style={{ background: tone.bg, boxShadow: `0 0 0 3px ${tone.ring}` }}
-          >
-            {level.level}
-          </span>
-          <span className="flex flex-1 flex-col gap-px">
+        {own ? (
+          <LevelProgress level={own.level} tone={tone} />
+        ) : (
+          <div className="flex items-center gap-2.5">
+            <span
+              className="flex size-9 flex-none items-center justify-center rounded-full text-base font-bold text-white"
+              style={{ background: tone.bg, boxShadow: `0 0 0 3px ${tone.ring}` }}
+            >
+              {level.level}
+            </span>
             <span className="text-sm font-bold" data-testid="profile-level">
               Уровень {level.level}
             </span>
-            <span className="text-xs text-t2">
-              {level.nextLevelXp != null ? `до уровня ${level.level + 1} нужно ещё ${left} XP` : "максимальный уровень"}
-            </span>
-          </span>
-          {level.levelNeed != null && (
-            <span className="text-[13px] font-semibold whitespace-nowrap">
-              {level.levelXp} / {level.levelNeed} XP
-            </span>
-          )}
-        </div>
-        <div className="h-2 overflow-hidden rounded bg-hair" role="progressbar" aria-label="XP до следующего уровня" aria-valuenow={Math.round(pct)}>
-          <i className="block h-full rounded bg-brand" style={{ width: `${pct}%` }} />
-        </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex h-8 items-center gap-1.5 rounded-2xl bg-page px-3 text-[13px] font-semibold whitespace-nowrap" data-testid="profile-streak">
@@ -136,27 +140,70 @@ export function ProfileHeader({ data }: { data: Header }) {
           </span>
         </div>
 
-        <div className="flex gap-2">
-          {[
-            { label: "Изменить образ", d: ICON_SHIRT, href: "/profile/look" },
-            { label: "Настройки", d: ICON_GEAR, href: "/profile/settings" },
-          ].map((b) => (
-            <Link
-              key={b.label}
-              href={b.href}
-              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-page px-2 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Svg d={b.d} className="size-[18px]" />
-              {b.label}
-            </Link>
-          ))}
-        </div>
+        {own && (
+          <div className="flex gap-2">
+            {[
+              { label: "Изменить образ", d: ICON_SHIRT, href: "/profile/look" },
+              { label: "Настройки", d: ICON_GEAR, href: "/profile/settings" },
+            ].map((b) => (
+              <Link
+                key={b.label}
+                href={b.href}
+                className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl bg-page px-2 text-[13px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Svg d={b.d} className="size-[18px]" />
+                {b.label}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+/** Уровень, XP до следующего и полоска — только в своём профиле. */
+function LevelProgress({ level, tone }: { level: OwnHeader["level"]; tone: { bg: string; ring: string } }) {
+  const pct = level.levelNeed ? Math.min(100, (level.levelXp / level.levelNeed) * 100) : 100;
+  const left = level.nextLevelXp != null ? level.nextLevelXp - level.xp : 0;
+  return (
+    <>
+      <div className="flex items-center gap-2.5">
+        <span
+          className="flex size-9 flex-none items-center justify-center rounded-full text-base font-bold text-white"
+          style={{ background: tone.bg, boxShadow: `0 0 0 3px ${tone.ring}` }}
+        >
+          {level.level}
+        </span>
+        <span className="flex flex-1 flex-col gap-px">
+          <span className="text-sm font-bold" data-testid="profile-level">
+            Уровень {level.level}
+          </span>
+          <span className="text-xs text-t2">
+            {level.nextLevelXp != null ? `до уровня ${level.level + 1} нужно ещё ${left} XP` : "максимальный уровень"}
+          </span>
+        </span>
+        {level.levelNeed != null && (
+          <span className="text-[13px] font-semibold whitespace-nowrap">
+            {level.levelXp} / {level.levelNeed} XP
+          </span>
+        )}
+      </div>
+      <div className="h-2 overflow-hidden rounded bg-hair" role="progressbar" aria-label="XP до следующего уровня" aria-valuenow={Math.round(pct)}>
+        <i className="block h-full rounded bg-brand" style={{ width: `${pct}%` }} />
+      </div>
+    </>
+  );
+}
+
 export type ProfileTab = "overview" | "achievements" | "portfolio" | "learning" | "wardrobe";
+/** Вкладки чужого профиля (макеты «14»–«14.3»): без гардероба. */
+const PUBLIC_TABS: { id: ProfileTab; label: string; path: string }[] = [
+  { id: "overview", label: "Обзор", path: "" },
+  { id: "achievements", label: "Достижения", path: "/achievements" },
+  { id: "portfolio", label: "Портфель", path: "/portfolio" },
+  { id: "learning", label: "Обучение", path: "/learning" },
+];
 const TABS: { id: ProfileTab; label: string; href?: string }[] = [
   { id: "overview", label: "Обзор", href: "/profile" },
   { id: "achievements", label: "Достижения", href: "/profile/achievements" },
@@ -165,11 +212,12 @@ const TABS: { id: ProfileTab; label: string; href?: string }[] = [
   { id: "wardrobe", label: "Гардероб", href: "/profile/wardrobe" },
 ];
 
-/** Вкладки профиля. */
-export function ProfileTabs({ active }: { active: ProfileTab }) {
+/** Вкладки профиля; base — адрес чужого профиля (/players/<ник>). */
+export function ProfileTabs({ active, base }: { active: ProfileTab; base?: string }) {
+  const tabs = base ? PUBLIC_TABS.map((t) => ({ id: t.id, label: t.label, href: `${base}${t.path}` })) : TABS;
   return (
     <nav aria-label="Разделы профиля" className="no-scrollbar -mx-1 mt-4 flex gap-[3px] overflow-x-auto">
-      {TABS.map((t) =>
+      {tabs.map((t) =>
         t.href ? (
           <Link
             key={t.id}

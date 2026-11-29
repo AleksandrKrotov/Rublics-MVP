@@ -6,6 +6,7 @@ import { IconAnalytics, IconCatalog, IconOperations, IconStar } from "@/componen
 import { EmptyCard, ListCard, SectionTitle, SecurityRow, toneClass } from "@/components/market/ui";
 import { formatInt, formatPct1, formatRub } from "@/lib/format";
 import type { PortfolioView as View } from "@/lib/market/queries";
+import { StaleDataNotice } from "@/components/market/stale-notice";
 import { cn } from "@/lib/utils";
 
 type Period = "day" | "allTime";
@@ -60,9 +61,7 @@ export function PortfolioView({ view }: { view: View }) {
           <div className={cn("text-[15px] font-semibold", toneClass(totalAbs))}>
             {changeText(totalAbs, total.pct, period === "day" ? "за сутки" : "за всё время")}
           </div>
-          {view.anyStale && (
-            <div className="text-[13px] text-neg">Данные биржи задерживаются — стоимость может быть неточной</div>
-          )}
+          {view.anyStale && <StaleDataNotice syncedAt={view.lastSyncedAt} className="mt-1" />}
         </div>
         <div className="flex pt-1">
           {ACTIONS.map(({ href, label, icon: Icon }) => (

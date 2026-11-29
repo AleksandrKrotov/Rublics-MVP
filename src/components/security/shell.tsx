@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { OfflineHint, OnlineOnly } from "@/components/offline";
 import { FavoriteButton } from "@/components/market/favorite-button";
 import { BackButton, toneClass } from "@/components/market/ui";
 import { formatPct1, formatRub } from "@/lib/format";
@@ -34,26 +35,42 @@ export function TradeBar({ data }: { data: LoadedSecurity }) {
   const sell = cn(base, "bg-neg text-white");
   return (
     <div className="fixed inset-x-0 bottom-0 z-40 border-t border-hair bg-white">
-      <div className="mx-auto flex max-w-md gap-3 px-4 pt-3 pb-[max(28px,env(safe-area-inset-bottom))]">
-        {canTrade ? (
-          <Link href={`/market/${view.secid}/trade?side=BUY`} className={buy}>
-            Купить
-          </Link>
-        ) : (
-          <span className={cn(buy, "opacity-40")} aria-disabled="true">
-            Купить
-          </span>
-        )}
-        {canTrade && view.position ? (
-          <Link href={`/market/${view.secid}/trade?side=SELL`} className={sell}>
-            Продать
-          </Link>
-        ) : (
-          <span className={cn(sell, "opacity-40")} aria-disabled="true">
-            Продать
-          </span>
-        )}
-      </div>
+      <OnlineOnly
+        offline={
+          <div className="mx-auto flex max-w-md flex-col gap-2 px-4 pt-3 pb-[max(28px,env(safe-area-inset-bottom))]">
+            <div className="flex gap-3">
+              <span className={cn(buy, "opacity-40")} aria-disabled="true">
+                Купить
+              </span>
+              <span className={cn(sell, "opacity-40")} aria-disabled="true">
+                Продать
+              </span>
+            </div>
+            <OfflineHint />
+          </div>
+        }
+      >
+        <div className="mx-auto flex max-w-md gap-3 px-4 pt-3 pb-[max(28px,env(safe-area-inset-bottom))]">
+          {canTrade ? (
+            <Link href={`/market/${view.secid}/trade?side=BUY`} className={buy}>
+              Купить
+            </Link>
+          ) : (
+            <span className={cn(buy, "opacity-40")} aria-disabled="true">
+              Купить
+            </span>
+          )}
+          {canTrade && view.position ? (
+            <Link href={`/market/${view.secid}/trade?side=SELL`} className={sell}>
+              Продать
+            </Link>
+          ) : (
+            <span className={cn(sell, "opacity-40")} aria-disabled="true">
+              Продать
+            </span>
+          )}
+        </div>
+      </OnlineOnly>
     </div>
   );
 }

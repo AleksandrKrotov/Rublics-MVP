@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCompactRub, formatPct1, formatRub } from "@/lib/format";
+import { formatCompactRub, formatPct1, formatRub, formatUpdatedAt } from "@/lib/format";
 import { dayTitle, groupByDay } from "@/lib/market/operations";
 
 const nb = (s: string) => s.replace(/ /g, " ");
@@ -52,5 +52,18 @@ describe("операции по дням", () => {
       ["2026-11-24", 1],
       ["2026-11-23", 2],
     ]);
+  });
+});
+
+describe("formatUpdatedAt — время последнего обновления данных биржи", () => {
+  const now = new Date("2026-11-28T12:00:00+03:00");
+  it("сегодня, вчера, раньше, прошлый год", () => {
+    expect(formatUpdatedAt(new Date("2026-11-28T09:40:00+03:00"), now)).toBe("сегодня в 09:40");
+    expect(formatUpdatedAt(new Date("2026-11-27T18:40:00+03:00"), now)).toBe("вчера, 27 ноября, в 18:40");
+    expect(formatUpdatedAt(new Date("2026-11-25T18:40:00+03:00"), now)).toBe("25 ноября в 18:40");
+    expect(formatUpdatedAt(new Date("2025-12-30T18:40:00+03:00"), now)).toBe("30 декабря 2025 г. в 18:40");
+  });
+  it("день — по Москве: 23:30 UTC — уже следующий день", () => {
+    expect(formatUpdatedAt(new Date("2026-11-27T21:30:00Z"), now)).toBe("сегодня в 00:30");
   });
 });

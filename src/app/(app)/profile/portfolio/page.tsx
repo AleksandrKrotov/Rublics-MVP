@@ -2,31 +2,16 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { InstrumentAvatar } from "@/components/market/instrument-avatar";
+import { DirectionsDonut, pct0 } from "@/components/profile/directions-donut";
 import { DynamicsCard } from "@/components/profile/dynamics-card";
 import { cardTitle, pcard, ProfileHeader, ProfileTabs, StrengthStars, Svg } from "@/components/profile/profile-header";
 import { portfolioStrength, profile } from "@/config/economy";
-import { sectorIdByName, SECTORS } from "@/content/companies/sectors";
 import { formatPct1, plural } from "@/lib/format";
-import { conicStops } from "@/lib/portfolio/analytics-math";
 import { requireReadyPlayer } from "@/lib/player";
 import { getProfileHeader, getProfilePortfolio } from "@/lib/profile/service";
-import { BONDS_DIRECTION } from "@/lib/profile/strength";
 import { cn } from "@/lib/utils";
 
 const ICON_EYE = "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z";
-const FALLBACK = ["#a3a3a3", "#c4b5d9", "#000000", "#3b82f6"];
-
-/** Цвет направления: отрасль — цвет сектора из макета «7», облигации — зелёный (макет «13.2»). */
-function directionColors(labels: string[]) {
-  let i = 0;
-  return labels.map((l) => {
-    if (l === BONDS_DIRECTION) return "#22c55e";
-    const id = sectorIdByName(l);
-    return id ? SECTORS[id].bg : FALLBACK[i++ % FALLBACK.length];
-  });
-}
-
-const pct0 = (share: number) => `${Math.round(share * 100)}%`;
 
 async function PortfolioTab() {
   const user = await requireReadyPlayer();
@@ -40,37 +25,13 @@ async function PortfolioTab() {
         <p className="mt-4 text-t2">Портфель не найден.</p>
       ) : (
         <div className="mt-4 flex flex-col gap-4">
-          <DynamicsCard total={data.total} anyStale={data.anyStale} periods={data.periods} />
+          <DynamicsCard total={data.total} anyStale={data.anyStale} lastSyncedAt={data.lastSyncedAt} periods={data.periods} />
 
           <div className={cn(pcard, "gap-3.5")} data-testid="profile-structure">
             <span className={cardTitle}>Структура</span>
             {data.strength ? (
               <>
-                <div className="flex items-center gap-4">
-                  {(() => {
-                    const colors = directionColors(data.strength.directions.map((d) => d.label));
-                    return (
-                      <>
-                        <span
-                          aria-hidden
-                          className="relative size-[112px] flex-none rounded-full"
-                          style={{ background: `conic-gradient(${conicStops(data.strength.directions.map((d) => d.share), colors).join(", ")})` }}
-                        >
-                          <span className="absolute inset-[18px] rounded-full bg-white" />
-                        </span>
-                        <ul className="flex flex-1 flex-col gap-2.5">
-                          {data.strength.directions.map((d, i) => (
-                            <li key={d.label} className="flex items-center gap-2 text-sm">
-                              <i className="block size-2.5 flex-none rounded-[3px]" style={{ background: colors[i] }} />
-                              <span className="flex-1">{d.label}</span>
-                              <span className="font-semibold">{pct0(d.share)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    );
-                  })()}
-                </div>
+                <DirectionsDonut directions={data.strength.directions} />
                 <div className="flex items-center gap-3 rounded-2xl bg-page p-3" data-testid="profile-strength">
                   <StrengthStars stars={data.strength.stars} max={portfolioStrength.maxStars} size={18} />
                   <div className="flex flex-1 flex-col gap-0.5">

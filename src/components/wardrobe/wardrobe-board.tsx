@@ -31,6 +31,7 @@ import {
 } from "@/content/wardrobe";
 import { formatInt, plural } from "@/lib/format";
 import { canRefund, goalProgress, outfitColors, resolveOutfit, type Outfit } from "@/lib/wardrobe/rules";
+import { OfflineHint, useOnline } from "@/components/offline";
 import { cn } from "@/lib/utils";
 
 type Owned = { itemCode: string; equipped: boolean; refundableUntil: string | null; pricePaid: number };
@@ -426,6 +427,7 @@ function ItemSheet({
     });
 
   const short = Math.max(0, price - coins);
+  const online = useOnline();
   const btn = "flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60";
 
   return (
@@ -489,9 +491,10 @@ function ItemSheet({
               </>
             ) : (
               <>
-                <button type="button" disabled={pending} onClick={() => run("buy", "Куплено! Предмет уже в инвентаре.")} className={cn(btn, "bg-ink text-white")}>
+                <button type="button" disabled={pending || !online} onClick={() => run("buy", "Куплено! Предмет уже в инвентаре.")} className={cn(btn, "bg-ink text-white")}>
                   Купить за {formatInt(price)}
                 </button>
+                {!online && <OfflineHint />}
                 <span className="text-xs text-t2">Вернуть можно в течение {cfg.refundMinutes} минут</span>
               </>
             )}

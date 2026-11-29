@@ -11,6 +11,7 @@ import { formatInt, formatMoney, formatOpensAtFull, formatPct, formatPrice, plur
 import { calcTrade, maxBuyLots } from "@/lib/trading/calc";
 import { buyReserve, orderDescription, PRICE_PROBLEM_TEXT, priceProblem, type PendingType } from "@/lib/trading/orders-math";
 import { cn } from "@/lib/utils";
+import { OfflineHint, useOnline } from "@/components/offline";
 import { announceAchievements } from "@/lib/achievement-events";
 
 type Side = "BUY" | "SELL";
@@ -102,6 +103,7 @@ export function TradeForm(props: Props) {
   const [lotsText, setLotsText] = useState("1");
   const [confirmKey, setConfirmKey] = useState<string | null>(null); // открыт экран подтверждения
   const [sending, setSending] = useState(false);
+  const online = useOnline();
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
@@ -423,7 +425,7 @@ export function TradeForm(props: Props) {
             "h-[52px] w-full rounded-2xl text-base font-bold",
             side === "BUY" ? "bg-buy text-ink hover:bg-buy/90" : "bg-neg text-white hover:bg-neg/90",
           )}
-          disabled={problem != null}
+          disabled={problem != null || !online}
           onClick={() => {
             setError(null);
             setConfirmKey(crypto.randomUUID());
@@ -431,7 +433,9 @@ export function TradeForm(props: Props) {
         >
           {pending ? "Выставить заявку" : side === "BUY" ? "Купить" : "Продать"}
         </Button>
-      ) : (
+      ) : null}
+      {!online && <OfflineHint />}
+      {confirmKey == null ? null : (
         <div className="space-y-3 rounded-[20px] bg-white p-4 ring-2 ring-ink/10" role="group" aria-label="Подтверждение">
           {pending ? (
             <>
@@ -474,7 +478,7 @@ export function TradeForm(props: Props) {
             >
               Отмена
             </Button>
-            <Button className="h-11" disabled={sending || problem != null} onClick={() => void submit()}>
+            <Button className="h-11" disabled={sending || problem != null || !online} onClick={() => void submit()}>
               {sending ? "Отправляем…" : "Подтвердить"}
             </Button>
           </div>

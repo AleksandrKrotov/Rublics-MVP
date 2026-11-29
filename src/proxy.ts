@@ -1,11 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { playerExists } from "@/lib/profile/player-lookup";
 
 /**
  * Быстрая проверка по наличию cookie сессии: без входа — на /login.
  * Это только оптимистичная проверка; серверный код проверяет сессию сам.
  */
-export function proxy(request: NextRequest) {
+/** /players/<ник>[/вкладка] — ник из адреса. */
+const PLAYER_PATH = /^\/players\/([^/]+)(?:\/(?:achievements|portfolio|learning))?\/?$/;
+
+export async function proxy(request: NextRequest) {
   // Редиректим только переходы по страницам; POST server actions не трогаем
   if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
 
@@ -22,6 +26,12 @@ export function proxy(request: NextRequest) {
   }
   if (hasSession && isLogin) {
     return NextResponse.redirect(new URL("/", request.url));
+  }
+  // Профиль игрока: страница стримится (Cache Components), поэтому настоящий 404 — только здесь, до рендера.
+  // Это не защита: что видно и кому — решает страница (requireReadyPlayer, findPlayerByNickname).
+  const player = PLAYER_PATH.exec(pathname);
+  if (hasSession && player && !(await playerExists(player[1]))) {
+    return NextResponse.rewrite(new URL("/players-not-found", request.url), { status: 404 });
   }
   return NextResponse.next();
 }

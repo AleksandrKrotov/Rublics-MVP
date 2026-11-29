@@ -48,7 +48,14 @@ export async function getProfileHeader(userId: string) {
   };
 }
 
-export type ProfileEvent = { key: string; kind: "lesson" | "test" | "quest" | "exam" | "level" | "buy" | "sell"; text: string; at: Date };
+export type ProfileEvent = {
+  key: string;
+  kind: "lesson" | "test" | "quest" | "exam" | "level" | "buy" | "sell";
+  text: string;
+  at: Date;
+  /** Класс бумаги сделки — для чужого профиля, где названий и количества нет. */
+  assetType?: string;
+};
 
 /** Шаг пройден настолько, чтобы считаться сделанным (как на дорожке: урок — после любой попытки теста). */
 const stepDone = (s: PathBlock["steps"][number]) => s.status === "passed" || (s.kind === "LESSON" && s.status === "attempted");
@@ -87,7 +94,7 @@ export async function getProfileOverview(userId: string) {
     }),
     db.trade.findMany({
       where: { portfolioId: pid, OR: [{ note: null }, { note: { not: "REDEMPTION" } }] },
-      select: { id: true, side: true, quantity: true, executedAt: true, instrument: { select: { name: true } } },
+      select: { id: true, side: true, quantity: true, executedAt: true, instrument: { select: { name: true, type: true } } },
       orderBy: { executedAt: "desc" },
       take: n,
     }),
@@ -131,6 +138,7 @@ export async function getProfileOverview(userId: string) {
       kind: t.side === "BUY" ? "buy" : "sell",
       text: `${t.side === "BUY" ? "Покупка" : "Продажа"}: ${t.instrument.name}, ${t.quantity} шт`,
       at: t.executedAt,
+      assetType: t.instrument.type,
     });
   }
   events.sort((a, b) => b.at.getTime() - a.at.getTime());
@@ -231,6 +239,7 @@ export async function getProfilePortfolio(userId: string, now = new Date()) {
   return {
     total,
     anyStale: view.anyStale,
+    lastSyncedAt: view.lastSyncedAt,
     periods: {
       month,
       allTime: { abs: Number(view.allTime.abs), pct: view.allTime.pct as number | null, points: allPoints },

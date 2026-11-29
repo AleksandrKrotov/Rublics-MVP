@@ -60,9 +60,11 @@ export async function getAnalytics(userId: string, now = new Date()) {
 
   // ── Сейчас ──
   let anyStale = false;
+  let lastSyncedAt: Date | null = null;
   const nowHoldings = portfolio.positions.map((p) => {
     const q = p.instrument.quote;
     if (isStale(q)) anyStale = true;
+    if (q && (!lastSyncedAt || q.syncedAt > lastSyncedAt)) lastSyncedAt = q.syncedAt;
     const price = Number(q?.last ?? p.avgPrice);
     // Облигации — с текущим НКД из ISS, как в Портфеле и ночном снимке
     const accrued = p.instrument.type === "BOND" ? Number(p.instrument.accruedInterest ?? 0) : 0;
@@ -168,6 +170,7 @@ export async function getAnalytics(userId: string, now = new Date()) {
   return {
     total,
     anyStale,
+    lastSyncedAt: (lastSyncedAt as Date | null)?.toISOString() ?? null,
     periods,
     hadFutures,
     upcoming: { months, total: months.reduce((s, m) => s + m.amount, 0), items: upcoming },

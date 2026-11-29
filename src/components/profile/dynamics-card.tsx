@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { chartPoints } from "@/lib/portfolio/analytics-math";
 import { formatPct1, formatRub } from "@/lib/format";
+import { StaleDataNotice } from "@/components/market/stale-notice";
 import { cn } from "@/lib/utils";
 
 type Period = { abs: number; pct: number | null; points: number[] };
@@ -13,7 +14,16 @@ const PERIODS = [
   { id: "allTime", label: "Всё время", suffix: "за всё время" },
 ] as const;
 
-export function DynamicsCard({ total, anyStale, periods }: { total: number; anyStale: boolean; periods: Record<"month" | "allTime", Period> }) {
+export function DynamicsCard({
+  total,
+  anyStale,
+  lastSyncedAt,
+  periods,
+}: {
+  total: number;
+  anyStale: boolean;
+  lastSyncedAt: string | null;
+  periods: Record<"month" | "allTime", Period> }) {
   const [tf, setTf] = useState<"month" | "allTime">("allTime");
   const p = periods[tf];
   const up = p.abs >= 0;
@@ -30,7 +40,7 @@ export function DynamicsCard({ total, anyStale, periods }: { total: number; anyS
           {formatRub(p.abs, { decimals: 0, signed: true })}
           {p.pct != null && ` · ${formatPct1(p.pct)}`} {suffix}
         </span>
-        {anyStale && <span className="text-[13px] text-neg">Данные биржи задерживаются — стоимость может быть неточной</span>}
+        {anyStale && <StaleDataNotice syncedAt={lastSyncedAt} className="mt-1" />}
       </div>
       <svg viewBox="0 0 329 126" width="100%" height="126" role="img" aria-label="График стоимости портфеля" className="block overflow-visible">
         <line x1="0" y1="125" x2="329" y2="125" stroke="#e4e4e0" strokeWidth="1" />

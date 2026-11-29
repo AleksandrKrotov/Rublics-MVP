@@ -19,6 +19,7 @@ import {
   type StructureItem,
   type StructureMode,
 } from "@/lib/portfolio/analytics-math";
+import { StaleDataNotice } from "@/components/market/stale-notice";
 import { cn } from "@/lib/utils";
 
 // Палитра диаграммы — из макета
@@ -103,7 +104,7 @@ export function AnalyticsView({ data }: { data: Analytics }) {
             {formatRub(data.total, { decimals: 0 })}
           </span>
           <span className={cn("text-sm font-semibold", tone)}>{incLine}</span>
-          {data.anyStale && <span className="text-[13px] text-neg">Данные биржи задерживаются — стоимость может быть неточной</span>}
+          {data.anyStale && <StaleDataNotice syncedAt={data.lastSyncedAt} className="mt-1" />}
         </div>
         <svg
           viewBox="0 0 329 150"
