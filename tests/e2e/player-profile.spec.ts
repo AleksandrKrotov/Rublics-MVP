@@ -99,7 +99,7 @@ test.describe.serial("профиль другого игрока", () => {
     const missing = await page.goto(`/players/Нет_такого_${nickSuffix()}`);
     expect(missing?.status()).toBe(404);
     await expect(page.getByTestId("profile-nickname")).toHaveCount(0);
-    // Не дошёл до разделов (нет теста онбординга) — тоже как будто нет
+    // Не дошёл до разделов (опрос не пройден и не пропущен) — тоже как будто нет
     const fresh = await apiPlayer(browser, "pp-fresh", { onboarding: false });
     const freshNick = `Кот_${nickSuffix()}`;
     setNick(userIdOf(fresh.email), freshNick);

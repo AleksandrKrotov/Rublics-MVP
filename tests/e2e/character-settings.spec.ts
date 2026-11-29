@@ -4,15 +4,15 @@ import { coins, profile } from "../../src/config/economy";
 import { apiPlayer, BASE, callAction, captureAction, nickSuffix, order, sql, userIdOf } from "./helpers";
 
 test.describe("персонаж и ник", () => {
-  test("после /welcome — создание персонажа: образ, ник, +монеты один раз; потом тест", async ({ browser }) => {
-    const player = await apiPlayer(browser, "char-new", { character: false, onboarding: false });
+  test("после опроса — создание персонажа: образ, ник, +монеты один раз; потом Главная", async ({ browser }) => {
+    const player = await apiPlayer(browser, "char-new", { character: false });
     const id = userIdOf(player.email);
     // Без персонажа игра закрыта: страницы → /character, API → 403
     const res = await order(player.request, { secid: "SBER", side: "BUY", lots: 1 });
     expect(res.status()).toBe(403);
     expect((await res.json()).error.code).toBe("CHARACTER_REQUIRED");
     const page = await player.context.newPage();
-    await page.goto("/onboarding");
+    await page.goto("/market");
     await expect(page).toHaveURL(/\/character/);
 
     await page.getByRole("radio", { name: "Синяя толстовка" }).click();
@@ -47,15 +47,15 @@ test.describe("персонаж и ник", () => {
     await page.getByRole("button", { name: "Готово" }).click();
     await expect(page.getByRole("heading", { name: `Привет, ${nick}!` })).toBeVisible();
     await expect(page.getByTestId("character-coins")).toContainText(`+${coins.characterCreated}`);
-    await page.getByRole("link", { name: "Дальше" }).click();
-    await expect(page).toHaveURL(/\/onboarding/);
+    await page.getByRole("link", { name: "На главную" }).click();
+    await expect(page).toHaveURL(`${BASE}/`);
 
     expect(sql(`select coins from wallets where "userId" = '${id}'`)[0]).toBe(String(coins.characterCreated));
     expect(sql(`select "baseLook"->>'top' from profiles where "userId" = '${id}'`)[0]).toBe("blue");
     expect(sql(`select "nicknameKey" from profiles where "userId" = '${id}'`)[0]).toBe(nick.toLowerCase());
     // Повторный заход на /character — уже создан, дальше по шагам
     await page.goto("/character");
-    await expect(page).toHaveURL(/\/onboarding/);
+    await expect(page).toHaveURL(`${BASE}/`);
     await player.context.close();
   });
 

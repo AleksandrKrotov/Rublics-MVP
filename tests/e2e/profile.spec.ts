@@ -82,7 +82,7 @@ test.describe.serial("профиль", () => {
     const player = await apiPlayer(browser, "profile-noonb", { onboarding: false });
     const page = await player.context.newPage();
     await page.goto("/profile/learning");
-    await expect(page).toHaveURL(/\/onboarding/);
+    await expect(page).toHaveURL(/\/survey/);
     await player.context.close();
   });
 });

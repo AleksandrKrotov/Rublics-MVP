@@ -51,18 +51,20 @@ export const ensurePlayer = cache(async (userId: string) => {
   return db.profile.findUniqueOrThrow({ where: { userId }, select: PROFILE_SELECT });
 });
 
-export type EntryStep = "/account-deletion" | "/welcome" | "/character" | "/onboarding" | null;
+export type EntryStep = "/account-deletion" | "/welcome" | "/survey" | "/character" | null;
 
 /**
  * Куда отправить игрока до основных разделов:
- * запрошено удаление → экран отмены; согласие → персонаж и ник → тест → (null) можно в приложение.
+ * запрошено удаление → экран отмены; согласие → вступительный опрос (пройти или пропустить) →
+ * персонаж и ник → (null) можно в приложение.
+ * Старые игроки прошли прежний тест (onboardingDoneAt есть) — опрос им не навязываем.
  */
 export async function pendingEntryStep(userId: string): Promise<EntryStep> {
   const profile = await ensurePlayer(userId);
   if (profile.deletionRequestedAt) return "/account-deletion";
   if (consentNeeds(profile).any) return "/welcome";
+  if (!profile.onboardingDoneAt) return "/survey";
   if (!profile.baseLook) return "/character";
-  if (!profile.onboardingDoneAt) return "/onboarding";
   return null;
 }
 
@@ -80,22 +82,15 @@ export async function requirePlayer() {
   return { user, profile };
 }
 
-/** Вошёл и дал согласие (для экрана создания персонажа). Без согласия — на /welcome. */
+/** Вошёл и дал согласие (для опроса и создания персонажа). Без согласия — на /welcome. */
 export async function requireConsentedPlayer() {
   const { user, profile } = await requirePlayer();
   if (consentNeeds(profile).any) redirect("/welcome");
   return { user, profile };
 }
 
-/** Дал согласие и создал персонажа (для теста онбординга). Без персонажа — на /character. */
-export async function requireCharacterPlayer() {
-  const { user, profile } = await requireConsentedPlayer();
-  if (!profile.baseLook) redirect("/character");
-  return { user, profile };
-}
-
 /**
- * Вошёл, дал согласие и прошёл тест — для всех страниц и действий игры
+ * Вошёл, дал согласие, закрыл опрос и создал персонажа — для всех страниц и действий игры
  * (сделки, избранное, ник, портфель…). Иначе — на нужный шаг.
  */
 export async function requireReadyPlayer() {
@@ -121,8 +116,8 @@ export async function readyPlayerOrResponse(): Promise<
   if (step === "/welcome") {
     return { response: jsonError(403, "CONSENT_REQUIRED", "Сначала подтверди согласие на /welcome.") };
   }
-  if (step === "/onboarding") {
-    return { response: jsonError(403, "ONBOARDING_REQUIRED", "Сначала пройди короткий тест.") };
+  if (step === "/survey") {
+    return { response: jsonError(403, "ONBOARDING_REQUIRED", "Сначала пройди или пропусти короткий опрос.") };
   }
   return { user };
 }

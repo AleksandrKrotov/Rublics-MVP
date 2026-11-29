@@ -37,6 +37,12 @@ enum StartRoute {
   DEEP // «Глубокое погружение»
 }
 
+enum SurveyStyle {
+  STRATEGIST // «Стратег»
+  EXPLORER // «Исследователь»
+  EXPERIMENTER // «Экспериментатор»
+}
+
 enum KnowledgeLevel {
   BEGINNER
   INTERMEDIATE
@@ -399,11 +405,13 @@ model Profile {
   consentAcceptedAt DateTime?
   consentVersion    String? // = auth.consentVersion, если согласие с текущими документами дано
 
-  // Тест после приветствия
-  startRoute        StartRoute?
-  knowledgeLevel    KnowledgeLevel?
-  onboardingAnswers Json?
-  onboardingDoneAt  DateTime?
+  // Вступительный опрос (макет «0.1»): стиль и уровень видит только сам игрок («Мой маршрут»)
+  startRoute        StartRoute? // прежний тест онбординга, больше не заполняется
+  knowledgeLevel    KnowledgeLevel? // уровень из опроса (у старых игроков — из прежнего теста)
+  surveyStyle       SurveyStyle? // NULL — опрос не пройден (пропущен или игрок до опроса)
+  surveyDoneAt      DateTime? // последнее прохождение опроса
+  onboardingAnswers Json? // ответы опроса {version, picks, result}
+  onboardingDoneAt  DateTime? // шаг входа «опрос» закрыт: пройден или пропущен (старые игроки — прошли прежний тест)
   seenHints         String[]        @default([]) // контекстные подсказки, которые уже показаны
 
   timezone             String     @default("Europe/Moscow")

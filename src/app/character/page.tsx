@@ -6,11 +6,12 @@ import { db } from "@/lib/db";
 import { suggestNicknames } from "@/lib/nickname/service";
 import { requireConsentedPlayer } from "@/lib/player";
 
-// Создание персонажа (макет «15.3») — шаг входа после /welcome, до теста онбординга.
+// Создание персонажа (макет «15.3») — шаг входа после вступительного опроса (/survey), последний перед Главной.
 // Уже создан — дальше по шагам входа (приложение само перенаправит).
 async function CharacterGate() {
   const { user, profile } = await requireConsentedPlayer();
   if (profile.baseLook) redirect("/");
+  if (!profile.onboardingDoneAt) redirect("/survey");
   const { nicknameStatus } = await db.profile.findUniqueOrThrow({ where: { userId: user.id }, select: { nicknameStatus: true } });
   const askNickname = nicknameStatus === "TEMP";
   const suggestions = askNickname ? await suggestNicknames(db) : [];

@@ -2,13 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { playerExists } from "@/lib/profile/player-lookup";
 
-/**
- * Быстрая проверка по наличию cookie сессии: без входа — на /login.
- * Это только оптимистичная проверка; серверный код проверяет сессию сам.
- */
 /** /players/<ник>[/вкладка] — ник из адреса. */
 const PLAYER_PATH = /^\/players\/([^/]+)(?:\/(?:achievements|portfolio|learning))?\/?$/;
 
+/**
+ * Быстрая проверка по наличию cookie сессии: без входа — на /login (Главная — на слайды /start).
+ * Это только оптимистичная проверка; серверный код проверяет сессию сам.
+ */
 export async function proxy(request: NextRequest) {
   // Редиректим только переходы по страницам; POST server actions не трогаем
   if (request.method !== "GET" && request.method !== "HEAD") return NextResponse.next();
@@ -16,15 +16,20 @@ export async function proxy(request: NextRequest) {
   const hasSession = Boolean(getSessionCookie(request));
   const { pathname, search } = request.nextUrl;
   const isLogin = pathname === "/login";
+  // Слайды до входа (макеты «00»–«00.3») — только без сессии
+  const isStart = pathname === "/start";
   // Документы (/legal/*) открываются со страницы входа — без сессии
   const isPublic = pathname.startsWith("/legal/");
 
-  if (!hasSession && !isLogin && !isPublic) {
+  if (!hasSession && pathname === "/") {
+    return NextResponse.redirect(new URL("/start", request.url));
+  }
+  if (!hasSession && !isLogin && !isStart && !isPublic) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);
     return NextResponse.redirect(url);
   }
-  if (hasSession && isLogin) {
+  if (hasSession && (isLogin || isStart)) {
     return NextResponse.redirect(new URL("/", request.url));
   }
   // Профиль игрока: страница стримится (Cache Components), поэтому настоящий 404 — только здесь, до рендера.

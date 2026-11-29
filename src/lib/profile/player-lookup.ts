@@ -44,7 +44,7 @@ export async function findProfileByNickname(raw: string) {
   return temp.length === 1 ? temp[0] : null;
 }
 
-/** Игрок дошёл до разделов (согласие, персонаж, тест) — его профиль можно открыть. Демо-трейдер — всегда. */
+/** Игрок дошёл до разделов (согласие, опрос пройден или пропущен, персонаж) — его профиль можно открыть. Демо-трейдер — всегда. */
 export function isListedProfile(p: NonNullable<Awaited<ReturnType<typeof findProfileByNickname>>>) {
   return p.user.kind === "DEMO_TRADER" || Boolean(p.consentAcceptedAt && p.baseLook && p.onboardingDoneAt);
 }

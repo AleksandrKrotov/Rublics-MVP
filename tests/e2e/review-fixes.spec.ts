@@ -35,8 +35,8 @@ test.describe("исправления по ревью", () => {
     await page.getByText("Мне есть 14 лет").click();
     await checkLegalConsent(page);
     await page.getByRole("button", { name: "Продолжить" }).click();
-    // Профиль создан заново — без персонажа: следующий шаг входа
-    await expect(page).toHaveURL(/\/character/);
+    // Профиль создан заново — следующий шаг входа: вступительный опрос
+    await expect(page).toHaveURL(/\/survey/);
 
     expect(sql(`select count(*) from profiles where "userId" = '${id}'`)[0]).toBe("1");
     expect(sql(`select cash from portfolios where "userId" = '${id}'`)[0]).toBe("100000.00");
@@ -88,14 +88,14 @@ test.describe("исправления по ревью", () => {
     await player.context.close();
   });
 
-  test("№9: согласие есть, теста нет — сделки и ник закрыты до теста", async ({ browser }) => {
+  test("№9: согласие есть, опрос не закрыт — сделки и ник закрыты до опроса", async ({ browser }) => {
     const player = await apiPlayer(browser, "notest", { consent: true, onboarding: false });
     const res = await order(player.request, { secid: "SBER", side: "BUY", lots: 1 });
     expect(res.status()).toBe(403);
     expect((await res.json()).error.code).toBe("ONBOARDING_REQUIRED");
     const page = await player.context.newPage();
     await page.goto("/profile/settings/nickname");
-    await expect(page).toHaveURL(/\/onboarding/);
+    await expect(page).toHaveURL(/\/survey/);
     await player.context.close();
   });
 

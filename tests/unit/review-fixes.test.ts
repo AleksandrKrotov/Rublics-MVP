@@ -1,9 +1,9 @@
 // Регрессионные тесты на находки код-ревью (номера — из отчёта ревью).
 import { describe, expect, it } from "vitest";
 import { profile } from "@/config/economy";
-import { onboardingQuestions } from "@/content/onboarding-test";
+import { surveyQuestions } from "@/content/onboarding-survey";
 import { nicknameInput } from "@/lib/nickname/input";
-import { onboardingInput } from "@/lib/onboarding/input";
+import { surveyPicksInput } from "@/lib/onboarding/survey";
 import { safeNextPath } from "@/lib/safe-redirect";
 
 describe("№5: ?next= после входа не уводит на чужой сайт", () => {
@@ -32,15 +32,11 @@ describe("№5: ?next= после входа не уводит на чужой �
 });
 
 describe("№10: входные данные действий ограничены", () => {
-  const ok = { answers: { q2: "q2_a" }, chosenLevel: "BEGINNER", chosenRoute: "CALM" };
-
-  it("ответы теста: не больше, чем вопросов, и короткие строки", () => {
-    expect(onboardingInput.safeParse(ok).success).toBe(true);
-    const huge = Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`k${i}`, "x"]));
-    expect(onboardingInput.safeParse({ ...ok, answers: huge }).success).toBe(false);
-    const tooMany = Object.fromEntries(Array.from({ length: onboardingQuestions.length + 1 }, (_, i) => [`q${i}`, null]));
-    expect(onboardingInput.safeParse({ ...ok, answers: tooMany }).success).toBe(false);
-    expect(onboardingInput.safeParse({ ...ok, answers: { q2: "x".repeat(10_000) } }).success).toBe(false);
+  it("ответы опроса: ровно по вопросам и короткие списки", () => {
+    const ok = surveyQuestions.map(() => [0]);
+    expect(surveyPicksInput.safeParse(ok).success).toBe(true);
+    expect(surveyPicksInput.safeParse([...ok, [0]]).success).toBe(false);
+    expect(surveyPicksInput.safeParse(ok.map(() => Array.from({ length: 10_000 }, () => 0))).success).toBe(false);
   });
 
   it("лимит сырого ника — из economy.ts, а не число в коде", () => {

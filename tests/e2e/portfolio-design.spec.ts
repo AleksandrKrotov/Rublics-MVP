@@ -179,12 +179,12 @@ test.describe.serial("экраны Портфеля", () => {
     }
     await context.close();
 
-    // Вошёл, но тест не пройден — экраны бумаги проверяют игрока сами (не только proxy)
+    // Вошёл, но опрос не закрыт — экраны бумаги проверяют игрока сами (не только proxy)
     const fresh = await apiPlayer(browser, "design-noonb", { onboarding: false });
     const p2 = await fresh.context.newPage();
     for (const path of ["/market/SBER/events", "/market/operations"]) {
       await p2.goto(path);
-      await expect(p2, path).toHaveURL(/\/onboarding/);
+      await expect(p2, path).toHaveURL(/\/survey/);
     }
     await fresh.context.close();
   });

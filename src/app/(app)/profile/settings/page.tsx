@@ -1,8 +1,10 @@
-// Настройки профиля (макет «15»): ник, часовой пояс, удаление аккаунта. Остальные разделы — «Скоро».
+// Настройки профиля (макет «15»): ник, мой маршрут, часовой пояс, удаление аккаунта. Остальные разделы — «Скоро».
 import { Suspense } from "react";
 import Link from "next/link";
 import { Soon } from "@/components/profile/profile-header";
 import { profile as cfg } from "@/config/economy";
+import { levelTexts, styleTexts } from "@/content/onboarding-survey";
+import { MY_ROUTE_HREF } from "@/lib/onboarding/links";
 import { db } from "@/lib/db";
 import { canChangeNickname, formatDayMonth, nicknameChangeAvailableAt } from "@/lib/nickname/rules";
 import { requireReadyPlayer } from "@/lib/player";
@@ -39,7 +41,7 @@ async function Settings() {
   const user = await requireReadyPlayer();
   const p = await db.profile.findUniqueOrThrow({
     where: { userId: user.id },
-    select: { nickname: true, nicknameStatus: true, nicknameChangedAt: true },
+    select: { nickname: true, nicknameStatus: true, nicknameChangedAt: true, surveyStyle: true, knowledgeLevel: true },
   });
   const canChange = canChangeNickname(p);
   const availableAt = nicknameChangeAvailableAt(p);
@@ -96,7 +98,20 @@ async function Settings() {
       <section className="flex flex-col gap-2">
         <h2 className={h2}>Мой маршрут</h2>
         <div className={card}>
-          <SoonRow d={ICON_ROUTE} title="Сменить маршрут" sub="Спокойный старт, быстрый старт или глубокое погружение" />
+          <Link href={MY_ROUTE_HREF} className={row} data-testid="route-row">
+            <RowIcon d={ICON_ROUTE} />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">
+                {p.surveyStyle ? styleTexts[p.surveyStyle].name : "Опрос не пройден"}
+              </span>
+              <span className="text-[13px] leading-[1.35] text-t2">
+                {p.surveyStyle && p.knowledgeLevel
+                  ? `Уровень знаний: ${levelTexts[p.knowledgeLevel].name}`
+                  : "Пройди короткий опрос, чтобы узнать свой стиль"}
+              </span>
+            </div>
+            <Chevron />
+          </Link>
         </div>
       </section>
 

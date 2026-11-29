@@ -55,9 +55,9 @@ export async function checkLegalConsent(page: Page) {
   await page.getByRole("checkbox", { name: "Даю согласие на обработку персональных данных" }).click();
 }
 
-/** Вход через интерфейс: почта и галочки → код из логов. */
-export async function loginViaUi(page: Page, email: string) {
-  await page.goto("/login");
+/** Вход через интерфейс: почта и галочки → код из логов. goto: false — экран входа уже открыт. */
+export async function loginViaUi(page: Page, email: string, { goto = true }: { goto?: boolean } = {}) {
+  if (goto) await page.goto("/login");
   await page.getByLabel("Электронная почта").fill(email);
   await checkLegalConsent(page);
   await page.getByRole("button", { name: "Получить код" }).click();
@@ -73,7 +73,8 @@ export const DEFAULT_LOOK = '{"skin":"beige","hair":"brown","top":"gray"}';
 export const nickSuffix = () => String(Math.floor(Math.random() * 900_000) + 100_000);
 
 /**
- * Готовый игрок для API-проверок: вход по коду через API, согласие, персонаж и тест отмечены в БД.
+ * Готовый игрок для API-проверок: вход по коду через API, согласие, персонаж и шаг опроса отмечены в БД.
+ * onboarding: false — шаг опроса не закрыт (новый игрок); true — как старый игрок или пропустивший опрос.
  * Запросы идут из браузерного контекста — те же cookie и правила, что у настоящего клиента.
  */
 export async function apiPlayer(
