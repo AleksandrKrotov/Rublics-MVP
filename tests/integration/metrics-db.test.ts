@@ -27,6 +27,7 @@ const reader = { role: "metrics_reader_test", password: `r${randomUUID().replace
 const writerUrl = metricsUrl(adminUrl, DB_NAME, writer.role, writer.password);
 const readerUrl = metricsUrl(adminUrl, DB_NAME, reader.role, reader.password);
 
+let firstLessonSeeded = false;
 const created: { id: string; email: string; nickname: string; publicId: number }[] = [];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -71,7 +72,21 @@ describe.skipIf(!available)("метрики на БД", () => {
   beforeAll(async () => {
     await setupMetricsDatabase({ adminUrl, dbName: DB_NAME, writer, reader });
     const a = await newPlayer(10, "BEGINNER");
-    await newPlayer(3, "ADVANCED");
+    const b = await newPlayer(3, "ADVANCED");
+    // Тест первого урока первого блока: в seed у него block_order = step_order = 0 — как у строки «Все тесты» до исправления.
+    // Повторные попытки (не первые) тоже есть — в баллы не попадают.
+    const lesson = await db.lesson.findFirst({
+      where: { order: 0, isActive: true, comingSoon: false, block: { order: 0, isActive: true } },
+      select: { id: true, blockId: true },
+    });
+    if (lesson) {
+      firstLessonSeeded = true;
+      const finishedAt = new Date();
+      for (const [userId, first, correct] of [[a.userId, true, 3], [a.userId, false, 5], [b.userId, true, 5], [b.userId, false, 4]] as const) {
+        await db.testAttempt.create({ data: { userId, kind: "TEST", lessonId: lesson.id, correct, total: 5, isFirstAttempt: first, finishedAt } });
+      }
+      await db.testAttempt.create({ data: { userId: a.userId, kind: "EXAM", blockId: lesson.blockId, correct: 7, total: 10, isFirstAttempt: true, finishedAt } });
+    }
     await newPlayer(1, null);
     const instrument = await db.instrument.findFirst({ select: { id: true } });
     if (instrument) {
@@ -94,6 +109,22 @@ describe.skipIf(!available)("метрики на БД", () => {
     expect(await dumpMetrics()).toEqual(first);
     expect(first.activity_daily.length).toBeGreaterThan(0);
     expect(first.funnel_daily.length).toBeGreaterThan(0);
+  });
+
+  it("тест первого урока (0, 0) и строка «Все тесты» не конфликтуют по ключу test_scores", async ({ skip }) => {
+    if (!firstLessonSeeded) skip();
+    await refreshMetrics(db, writerUrl);
+    const rows = (await dumpMetrics()).test_scores as { block_order: number; step_order: number; segment_type: string; segment: string; attempts: number }[];
+    expect(rows.find((r) => r.block_order === 0 && r.step_order === 0 && r.segment_type === "all")?.attempts).toBeGreaterThanOrEqual(2);
+    expect(rows.filter((r) => r.block_order === -1 && r.step_order === -1).length).toBeGreaterThan(0);
+  });
+
+  it("одновременные пересчёты не падают и дают тот же результат", async () => {
+    const now = new Date();
+    await Promise.all([refreshMetrics(db, writerUrl, now), refreshMetrics(db, writerUrl, now), refreshMetrics(db, writerUrl, now)]);
+    const after = await dumpMetrics();
+    await refreshMetrics(db, writerUrl, now);
+    expect(await dumpMetrics()).toEqual(after);
   });
 
   it("в базе metrics нет почты, ников, id и публичных номеров игроков", async () => {

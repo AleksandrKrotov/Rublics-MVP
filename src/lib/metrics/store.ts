@@ -1,6 +1,7 @@
 // База metrics (docs/metrics.md): только агрегаты — ни почты, ни ников, ни id игроков.
 // Пишет worker под metrics_writer; Grafana читает под metrics_reader. Схема — METRICS_SCHEMA (создаёт scripts/metrics-setup.ts).
-// Пересчёт заменяет все таблицы целиком в одной транзакции: повторный запуск даёт то же самое.
+// Пересчёт заменяет все таблицы целиком в одной транзакции (DELETE + INSERT под advisory lock):
+// повторный запуск даёт то же самое, worker и ручной пересчёт не накладываются, Grafana видит старые данные до COMMIT.
 
 import { Client } from "pg";
 import type { MetricsResult, Segment } from "./compute";
@@ -58,9 +59,41 @@ CREATE TABLE IF NOT EXISTS pro_behavior (
   PRIMARY KEY (segment_type, segment));
 `;
 
+/** Первичные ключи таблиц (как в METRICS_SCHEMA): дубль ловим до записи с понятной ошибкой. */
+export const METRICS_KEYS: Record<(typeof METRICS_TABLES)[number], string[]> = {
+  meta: ["key"],
+  activity_daily: ["day", "segment_type", "segment"],
+  north_star_weekly: ["week_start", "segment_type", "segment"],
+  retention_cohorts: ["cohort_day", "segment_type", "segment", "day_n"],
+  funnel_daily: ["day", "step_order"],
+  ttfv: ["segment_type", "segment", "event"],
+  completion: ["kind", "segment_type", "segment"],
+  completion_steps: ["block_order", "step_order"],
+  test_scores: ["block_order", "step_order", "segment_type", "segment"],
+  pro_behavior: ["segment_type", "segment"],
+};
+
+/** Advisory lock пересчёта метрик (pg_advisory_xact_lock): один пересчёт за раз. */
+export const METRICS_LOCK_KEY = 724001;
+
 type Row = unknown[];
 
-async function insertRows(client: Client, table: string, columns: string[], rows: Row[]) {
+/** Ключи без NULL и без повторов — иначе ошибка с таблицей и ключом (без данных игроков: в строках только агрегаты). */
+export function assertUniqueKeys(table: keyof typeof METRICS_KEYS, columns: string[], rows: Row[]) {
+  const idx = METRICS_KEYS[table].map((k) => columns.indexOf(k));
+  if (idx.some((i) => i < 0)) throw new Error(`metrics: у ${table} нет колонки ключа`);
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const key = idx.map((i) => r[i]);
+    if (key.some((v) => v === null || v === undefined)) throw new Error(`metrics: ${table} — пустое поле ключа ${JSON.stringify(key)}`);
+    const k = JSON.stringify(key.map((v) => (v instanceof Date ? v.toISOString() : v)));
+    if (seen.has(k)) throw new Error(`metrics: ${table} — повтор ключа ${k}`);
+    seen.add(k);
+  }
+}
+
+async function insertRows(client: Client, table: keyof typeof METRICS_KEYS, columns: string[], rows: Row[]) {
+  assertUniqueKeys(table, columns, rows);
   const chunk = Math.max(1, Math.floor(5000 / columns.length));
   for (let i = 0; i < rows.length; i += chunk) {
     const part = rows.slice(i, i + chunk);
@@ -77,9 +110,10 @@ export async function writeMetrics(connectionString: string, result: MetricsResu
   await client.connect();
   try {
     await client.query("BEGIN");
-    // Пересчёты не накладываются друг на друга (worker и ручная команда)
-    await client.query("SELECT pg_advisory_xact_lock(724001)");
-    await client.query(`TRUNCATE ${METRICS_TABLES.join(", ")}`);
+    // Пересчёты не накладываются друг на друга (worker и ручная команда): второй ждёт COMMIT первого
+    await client.query("SELECT pg_advisory_xact_lock($1)", [METRICS_LOCK_KEY]);
+    // DELETE, а не TRUNCATE: TRUNCATE берёт ACCESS EXCLUSIVE и блокирует чтение Grafana на время пересчёта
+    for (const t of METRICS_TABLES) await client.query(`DELETE FROM ${t}`);
     await insertRows(client, "meta", ["key", "value"], Object.entries(meta));
     await insertRows(
       client,

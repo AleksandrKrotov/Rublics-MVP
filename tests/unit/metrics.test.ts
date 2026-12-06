@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { metrics as cfg } from "@/config/economy";
 import { shouldRecord } from "@/lib/metrics/active-day";
+import { assertUniqueKeys } from "@/lib/metrics/store";
 import {
   activityDaily,
   completion,
@@ -12,6 +13,7 @@ import {
   northStarWeekly,
   proBehavior,
   retentionCohorts,
+  TEST_SCORES_TOTAL_ORDER,
   testScores,
   timeToFirstValue,
   type Course,
@@ -219,6 +221,68 @@ describe("Баллы первой попытки", () => {
     expect(l1).toMatchObject({ attempts: 2, avgScorePct: 80 });
     expect(rows.some((r) => r.step === "Финальный тест блока" && r.segment.name === "Новичок" && r.avgScorePct === 60)).toBe(true);
     expect(rows.some((r) => r.step.startsWith("Квест 1"))).toBe(false); // попыток нет ни у кого
+  });
+});
+
+describe("Ключи таблиц метрик", () => {
+  // Как в seed: блоки и шаги нумеруются с 0 (индекс в course.json)
+  const seeded: Course = {
+    blocks: [
+      {
+        id: "b1",
+        order: 0,
+        title: "Деньги",
+        hasExam: true,
+        steps: [
+          { id: "l1", order: 0, title: "Урок 1", kind: "LESSON" },
+          { id: "t1", order: 1, title: "Тест блока", kind: "TEST" },
+        ],
+      },
+      { id: "b2", order: 1, title: "Акции", hasExam: true, steps: [{ id: "l2", order: 0, title: "Урок 2", kind: "LESSON" }] },
+    ],
+  };
+
+  it("test_scores: тест первого урока (0, 0) не совпадает со строкой «Все тесты»", () => {
+    const players = [
+      player({ level: "BEGINNER", style: "EXPLORER", firstAttempts: { l1: { correct: 4, total: 5 }, l2: { correct: 5, total: 5 }, "exam:b1": { correct: 8, total: 10 } } }),
+      player({ firstAttempts: { l1: { correct: 2, total: 5 } } }), // без опроса: «Не проходил опрос» и в уровне, и в стиле
+    ];
+    const rows = testScores(players, seeded);
+    const cols = ["block_order", "step_order", "segment_type", "segment"];
+    expect(() => assertUniqueKeys("test_scores", cols, rows.map((r) => [r.blockOrder, r.stepOrder, r.segment.type, r.segment.name]))).not.toThrow();
+    const total = rows.filter((r) => r.step === "Все тесты");
+    expect(total.every((r) => r.blockOrder === TEST_SCORES_TOTAL_ORDER && r.stepOrder === TEST_SCORES_TOTAL_ORDER)).toBe(true);
+    expect(rows.find((r) => r.step === "Урок 1 — тест урока" && r.segment.type === "all")).toMatchObject({ blockOrder: 0, stepOrder: 0, attempts: 2, avgScorePct: 60 });
+  });
+
+  it("все таблицы computeAll — без повторов ключа на курсе с нумерацией с 0", () => {
+    const players = [
+      player({ level: "ADVANCED", activeDays: ["2026-11-02", "2026-11-03"], steps: { l1: { doneAt: at("2026-11-02T11:00:00") } }, firstAttempts: { l1: { correct: 5, total: 5 } } }),
+      player({ registeredAt: at("2026-11-03T09:00:00"), activeDays: ["2026-11-03"], firstAttempts: { l1: { correct: 1, total: 5 } } }),
+    ];
+    const r = computeAll({ players, counters: [{ day: "2026-11-02", event: "start_open", count: 3 }], course: seeded, sectors: {}, now: at("2026-11-10T12:00:00") });
+    const s = (x: { segment: { type: string; name: string } }) => [x.segment.type, x.segment.name];
+    const check: [Parameters<typeof assertUniqueKeys>[0], string[], unknown[][]][] = [
+      ["activity_daily", ["day", "segment_type", "segment"], r.activity.map((x) => [x.day, ...s(x)])],
+      ["north_star_weekly", ["week_start", "segment_type", "segment"], r.northStar.map((x) => [x.weekStart, ...s(x)])],
+      ["retention_cohorts", ["cohort_day", "segment_type", "segment", "day_n"], r.retention.map((x) => [x.cohortDay, ...s(x), x.dayN])],
+      ["funnel_daily", ["day", "step_order"], r.funnel.map((x) => [x.day, x.stepOrder])],
+      ["ttfv", ["segment_type", "segment", "event"], r.ttfv.map((x) => [...s(x), x.event])],
+      ["completion", ["kind", "segment_type", "segment"], r.completion.totals.map((x) => [x.kind, ...s(x)])],
+      ["completion_steps", ["block_order", "step_order"], r.completion.steps.map((x) => [x.blockOrder, x.stepOrder])],
+      ["test_scores", ["block_order", "step_order", "segment_type", "segment"], r.testScores.map((x) => [x.blockOrder, x.stepOrder, ...s(x)])],
+      ["pro_behavior", ["segment_type", "segment"], r.pro.map((x) => s(x))],
+    ];
+    for (const [table, cols, rows] of check) {
+      expect(rows.length, table).toBeGreaterThan(0);
+      expect(() => assertUniqueKeys(table, cols, rows), table).not.toThrow();
+    }
+  });
+
+  it("повтор или пустое поле ключа — ошибка с именем таблицы до записи", () => {
+    const cols = ["block_order", "step_order", "segment_type", "segment"];
+    expect(() => assertUniqueKeys("test_scores", cols, [[0, 0, "all", "Все"], [0, 0, "all", "Все"]])).toThrow(/test_scores — повтор ключа/);
+    expect(() => assertUniqueKeys("test_scores", cols, [[0, 0, "level", null]])).toThrow(/test_scores — пустое поле ключа/);
   });
 });
 

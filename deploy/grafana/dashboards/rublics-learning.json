@@ -242,7 +242,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT segment AS \"Сегмент\", avg_score_pct AS \"Средний балл, %\" FROM test_scores WHERE step_order = 0 AND (segment_type = '${seg}' OR segment_type = 'all') ORDER BY segment_type, segment"
+          "rawSql": "SELECT segment AS \"Сегмент\", avg_score_pct AS \"Средний балл, %\" FROM test_scores WHERE block_order = -1 AND (segment_type = '${seg}' OR segment_type = 'all') ORDER BY segment_type, segment"
         }
       ],
       "fieldConfig": {
@@ -358,7 +358,7 @@
           "rawQuery": true,
           "editorMode": "code",
           "format": "table",
-          "rawSql": "SELECT block AS \"Блок\", step AS \"Тест\", segment AS \"Сегмент\", attempts AS \"Первых попыток\", avg_score_pct AS \"Средний балл, %\" FROM test_scores WHERE step_order > 0 AND (segment_type = '${seg}' OR segment_type = 'all') ORDER BY block_order, step_order, segment_type, segment"
+          "rawSql": "SELECT block AS \"Блок\", step AS \"Тест\", segment AS \"Сегмент\", attempts AS \"Первых попыток\", avg_score_pct AS \"Средний балл, %\" FROM test_scores WHERE block_order >= 0 AND (segment_type = '${seg}' OR segment_type = 'all') ORDER BY block_order, step_order, segment_type, segment"
         }
       ],
       "fieldConfig": {

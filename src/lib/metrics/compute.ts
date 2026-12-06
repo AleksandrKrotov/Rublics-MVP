@@ -443,10 +443,17 @@ export type TestScoreRow = {
 };
 
 const ALL_TESTS = "Все тесты";
+/**
+ * Порядок строки «Все тесты». Блоки и шаги в БД нумеруются с 0 (seed: индекс в course.json),
+ * поэтому 0 занят первым шагом первого блока — сводной строке нужен порядок вне диапазона курса.
+ */
+export const TEST_SCORES_TOTAL_ORDER = -1;
+/** Порядок финального теста внутри блока — после всех шагов. */
+export const TEST_SCORES_EXAM_ORDER = 1000;
 
 /**
  * Средний балл первой завершённой попытки (верных / всего, %) по каждому тесту курса и по сегментам.
- * Строка «Все тесты» — среднее по всем первым попыткам: проверка, верно ли опрос определяет уровень.
+ * Строка «Все тесты» (block_order = step_order = -1) — среднее по всем первым попыткам: проверка, верно ли опрос определяет уровень.
  */
 export function testScores(players: PlayerFacts[], course: Course): TestScoreRow[] {
   const tests: { key: string; blockOrder: number; block: string; stepOrder: number; step: string }[] = [];
@@ -454,7 +461,7 @@ export function testScores(players: PlayerFacts[], course: Course): TestScoreRow
     for (const step of [...block.steps].sort((a, b) => a.order - b.order)) {
       tests.push({ key: step.id, blockOrder: block.order, block: block.title, stepOrder: step.order, step: step.kind === "TEST" ? step.title : `${step.title} — тест урока` });
     }
-    if (block.hasExam) tests.push({ key: `exam:${block.id}`, blockOrder: block.order, block: block.title, stepOrder: 1000, step: "Финальный тест блока" });
+    if (block.hasExam) tests.push({ key: `exam:${block.id}`, blockOrder: block.order, block: block.title, stepOrder: TEST_SCORES_EXAM_ORDER, step: "Финальный тест блока" });
   }
   const rows: TestScoreRow[] = [];
   for (const g of bySegment(players)) {
@@ -470,7 +477,7 @@ export function testScores(players: PlayerFacts[], course: Course): TestScoreRow
       if (!scores.length && !players.some((p) => p.firstAttempts[t.key])) continue; // у теста ещё нет попыток ни у кого
       perTest.push({ ...t, segment: g.segment, attempts: scores.length, avgScorePct: average(scores) });
     }
-    rows.push({ blockOrder: 0, block: ALL_TESTS, stepOrder: 0, step: ALL_TESTS, segment: g.segment, attempts: all.length, avgScorePct: average(all) });
+    rows.push({ blockOrder: TEST_SCORES_TOTAL_ORDER, block: ALL_TESTS, stepOrder: TEST_SCORES_TOTAL_ORDER, step: ALL_TESTS, segment: g.segment, attempts: all.length, avgScorePct: average(all) });
     rows.push(...perTest);
   }
   return rows;
