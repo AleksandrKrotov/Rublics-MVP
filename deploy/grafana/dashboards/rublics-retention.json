@@ -1,0 +1,369 @@
+{
+  "uid": "rublics-retention",
+  "title": "Удержание",
+  "description": "Retention D1 / D7 / D30 по когортам дня регистрации",
+  "tags": [
+    "рубликс"
+  ],
+  "timezone": "Europe/Moscow",
+  "editable": false,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-60d",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "seg",
+        "label": "Сегменты",
+        "type": "custom",
+        "query": "Все : all,Уровень из опроса : level,Стиль : style",
+        "current": {
+          "text": "Уровень из опроса",
+          "value": "level"
+        },
+        "options": [],
+        "hide": 0,
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "рубликс"
+      ],
+      "asDropdown": false,
+      "title": "Дашборды",
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "rublics-metrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "rublics-metrics"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT 'Пилот ещё не начался: данные тестовых аккаунтов' AS \"Пометка\" FROM meta WHERE key = 'pilot_started' AND value <> 'true'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "noValue": "Пилот идёт",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 22
+        }
+      },
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 18,
+        "h": 3
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Данные на",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "rublics-metrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "rublics-metrics"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT to_char(value::timestamptz AT TIME ZONE 'Europe/Moscow', 'DD.MM.YYYY HH24:MI') || ' МСК' AS \"Пересчёт\" FROM meta WHERE key = 'refreshed_at'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "noValue": "ещё не считали",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 16
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 3
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Удержание по когортам — все игроки",
+      "description": "Доля когорты (зарегистрировались в этот день), активная на 1-й, 7-й и 30-й день. Точек нет, пока день не прошёл.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "rublics-metrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "rublics-metrics"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT cohort_day::timestamp AS time, 'D' || day_n AS metric, rate AS value FROM retention_cohorts WHERE segment_type = 'all' AND $__timeFilter(cohort_day::timestamp) ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "always",
+            "spanNulls": false,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 9
+      }
+    },
+    {
+      "type": "table",
+      "title": "Когорты по сегментам",
+      "description": "«—» — день ещё не наступил. Маленькие когорты шумят: смотрите на число игроков.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "rublics-metrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "rublics-metrics"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT cohort_day AS \"Когорта\", segment AS \"Сегмент\", max(cohort_size) AS \"Игроков\", max(rate) FILTER (WHERE day_n = 1) AS \"D1\", max(rate) FILTER (WHERE day_n = 7) AS \"D7\", max(rate) FILTER (WHERE day_n = 30) AS \"D30\" FROM retention_cohorts WHERE segment_type = '${seg}' AND $__timeFilter(cohort_day::timestamp) GROUP BY 1, 2 ORDER BY 1 DESC, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "D1"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "D7"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "D30"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 24,
+        "h": 12
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Среднее удержание по сегментам (взвешенное по когортам)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "rublics-metrics"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "rublics-metrics"
+          },
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT segment AS \"Сегмент\", sum(retained) FILTER (WHERE day_n = 1)::numeric / NULLIF(sum(cohort_size) FILTER (WHERE day_n = 1 AND retained IS NOT NULL), 0) AS \"D1\", sum(retained) FILTER (WHERE day_n = 7)::numeric / NULLIF(sum(cohort_size) FILTER (WHERE day_n = 7 AND retained IS NOT NULL), 0) AS \"D7\", sum(retained) FILTER (WHERE day_n = 30)::numeric / NULLIF(sum(cohort_size) FILTER (WHERE day_n = 30 AND retained IS NOT NULL), 0) AS \"D30\" FROM retention_cohorts WHERE segment_type = '${seg}' AND $__timeFilter(cohort_day::timestamp) GROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 80
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "xTickLabelRotation": 0,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 9
+      }
+    }
+  ]
+}

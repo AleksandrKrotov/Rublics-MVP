@@ -1,0 +1,11 @@
+# Готовые дашборды — файлы deploy/grafana/dashboards/*.json; правки в интерфейсе не сохраняются.
+apiVersion: 1
+providers:
+  - name: rublics
+    folder: Рубликс
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /etc/grafana/dashboards

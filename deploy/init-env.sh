@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Создаёт /opt/rublics/.env из deploy/env.production.template.
 # Запуск от пользователя rublics (без sudo): bash deploy/init-env.sh
-# Если .env уже есть — ничего не меняет. Секреты не печатает.
+# Если .env уже есть — существующие строки не трогает, только дописывает недостающие генерируемые секреты
+# (пароли базы метрик и админа Grafana). Секреты не печатает. Запускается и из update.sh.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,11 +12,28 @@ source "$SCRIPT_DIR/lib.sh"
 TEMPLATE="$SCRIPT_DIR/env.production.template"
 [[ -f "$TEMPLATE" ]] || die "Нет шаблона $TEMPLATE."
 
+command -v openssl >/dev/null || die "Нет openssl (его ставит server-setup.sh)."
+
+# Секреты, которые скрипт генерирует сам (hex — безопасно внутри URL подключения к базе)
+GENERATED_KEYS=(METRICS_WRITER_PASSWORD METRICS_READER_PASSWORD GRAFANA_ADMIN_PASSWORD)
+
 if [[ -e "$ENV_FILE" ]]; then
-  printf '✔ %s уже существует — не трогаю. Чтобы создать заново, удалите его вручную.\n' "$ENV_FILE"
+  added=()
+  for key in "${GENERATED_KEYS[@]}"; do
+    if ! grep -qE "^${key}=.+" "$ENV_FILE"; then
+      grep -qE "^${key}=" "$ENV_FILE" && die "В $ENV_FILE пустая строка ${key}= — удалите её и запустите скрипт снова."
+      [[ -z "$(tail -c1 "$ENV_FILE")" ]] || printf '\n' >>"$ENV_FILE"
+      printf "%s='%s'\n" "$key" "$(openssl rand -hex 24)" >>"$ENV_FILE"
+      added+=("$key")
+    fi
+  done
+  if ((${#added[@]})); then
+    printf '✔ В %s дописаны: %s (значения не показываются).\n' "$ENV_FILE" "${added[*]}"
+  else
+    printf '✔ %s уже существует и полон — не трогаю.\n' "$ENV_FILE"
+  fi
   exit 0
 fi
-command -v openssl >/dev/null || die "Нет openssl (его ставит server-setup.sh)."
 [[ -d "$(dirname "$ENV_FILE")" ]] || die "Нет папки $(dirname "$ENV_FILE") (её создаёт server-setup.sh)."
 
 # Значения без кавычек и переводов строк: .env читают docker compose и Caddy.
@@ -53,6 +71,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     BETTER_AUTH_SECRET=*) printf "BETTER_AUTH_SECRET='%s'\n" "$BETTER_AUTH_SECRET_VALUE" ;;
     SMTP_USER=*) printf "SMTP_USER='%s'\n" "$SMTP_USER_VALUE" ;;
     SMTP_PASSWORD=*) printf "SMTP_PASSWORD='%s'\n" "$SMTP_PASSWORD_VALUE" ;;
+    METRICS_WRITER_PASSWORD=* | METRICS_READER_PASSWORD=* | GRAFANA_ADMIN_PASSWORD=*)
+      printf "%s='%s'\n" "${line%%=*}" "$(openssl rand -hex 24)" ;;
     *) printf '%s\n' "$line" ;;
   esac
 done <"$TEMPLATE" >"$TMP"
@@ -61,4 +81,4 @@ chmod 600 "$TMP"
 mv "$TMP" "$ENV_FILE"
 trap - EXIT
 
-printf '✔ Создан %s (права 600). Пароль БД и BETTER_AUTH_SECRET сгенерированы.\n' "$ENV_FILE"
+printf '✔ Создан %s (права 600). Пароли БД, метрик, Grafana и BETTER_AUTH_SECRET сгенерированы.\n' "$ENV_FILE"

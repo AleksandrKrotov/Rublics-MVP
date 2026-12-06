@@ -1,6 +1,25 @@
 {
 	# Сертификат Let's Encrypt выпускается и продлевается автоматически
 	email {$ACME_EMAIL}
+
+	# Минимизация данных (docs/data-map.md, «Логи»): журнала доступа нет, но в ошибках и предупреждениях
+	# проксирования Caddy пишет запрос целиком. Убираем IP, User-Agent, Referer и X-Forwarded-For;
+	# Cookie и Authorization Caddy и так заменяет на REDACTED.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers>User-Agent delete
+				request>headers>Referer delete
+				request>headers>X-Forwarded-For delete
+				remote_ip delete
+				client_ip delete
+			}
+		}
+	}
 }
 
 {$DOMAIN} {

@@ -305,6 +305,7 @@ model User {
   quizRounds        QuizRound[]
   missions          UserMission[]
   activityDays      ActivityDay[]
+  activeDays        PlayerActiveDay[]
   consents          ConsentRecord[]
   achievements      UserAchievement[]
   notifications     Notification[]
@@ -1229,4 +1230,29 @@ model OtpSendCounter {
   @@id([key, windowStart])
   @@index([expiresAt])
   @@map("otp_send_counters")
+}
+
+// ── Метрики продукта (docs/metrics.md) ──
+
+// Активные дни игрока для DAU/WAU/MAU и удержания: одна строка на (игрок, день по Москве), пишется при первом
+// запросе игрока за день (src/lib/metrics/active-day.ts). Персональные данные: удаляются вместе с аккаунтом.
+// В отличие от activity_days (стрик — только обучение) сюда попадает любое действие.
+model PlayerActiveDay {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+
+  @@id([userId, day])
+  @@index([day])
+  @@map("player_active_days")
+}
+
+// Анонимные счётчики по дням (открыт старт, дошёл до экрана входа): только число, без IP, cookie и идентификаторов.
+model AnonymousDailyCounter {
+  day   DateTime @db.Date
+  event String // "start_open" | "login_open" (src/lib/metrics/counters.ts)
+  count Int      @default(0)
+
+  @@id([day, event])
+  @@map("anonymous_daily_counters")
 }

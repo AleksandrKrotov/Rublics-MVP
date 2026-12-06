@@ -1,5 +1,5 @@
 // Фоновый worker (сервис `worker` в compose.yml): котировки и календарь MOEX ISS, бета к индексу, ночной снимок портфелей,
-// исполнение и истечение отложенных заявок, расписание и начисление выплат по облигациям.
+// исполнение и истечение отложенных заявок, расписание и начисление выплат по облигациям, ночной пересчёт метрик продукта.
 // Один экземпляр на всё приложение. Запуск локально: pnpm worker
 //
 // Надёжность:
@@ -8,14 +8,16 @@
 //  - задачи не накладываются друг на друга (singleFlight), сбой одной не останавливает остальные;
 //  - перезапуск в любой момент безопасен: снимки идемпотентны, пропущенные дни догоняются по порядку.
 
-import { bonds, marketData, orders, profile, rating } from "@/config/economy";
+import { auth, bonds, marketData, metrics, orders, profile, rating } from "@/config/economy";
 import { checkAchievements, checkAllPlayers } from "@/lib/achievements/service";
 import { purgeExpiredAccounts } from "@/lib/account/deletion";
+import { cleanupAuthData } from "@/lib/auth-cleanup";
 import { processPayouts } from "@/lib/bonds/payouts";
 import { syncBondSchedules } from "@/lib/bonds/schedule";
 import { executePendingOrders, expireOrders } from "@/lib/trading/orders";
 import { createPrismaClient } from "@/lib/db-client";
 import { readCalendar } from "@/lib/market/calendar-store";
+import { metricsDatabaseUrl, refreshMetrics } from "@/lib/metrics/refresh";
 import { dueTasks } from "@/lib/market/refresh";
 import { syncBars, syncBeta, syncCalendar, syncQuotes } from "@/lib/market/sync";
 import { addDays, mskDayKey, mskTimeOfDay } from "@/lib/market/time";
@@ -124,10 +126,46 @@ const snapshotTick = singleFlight("снимки", async () => {
   }
 });
 
+/**
+ * Метрики продукта (docs/metrics.md): раз в московский день после metrics.refreshTimeMsk — пересчёт в базу metrics.
+ * Без METRICS_DATABASE_URL (локально) — не считаем. Сбой — повтор на следующей минуте.
+ */
+const [metricsHour, metricsMinute] = metrics.refreshTimeMsk.split(":").map(Number);
+let lastMetricsDay: string | null = null;
+const metricsTick = singleFlight("метрики", async () => {
+  const url = metricsDatabaseUrl();
+  if (!url) return;
+  const now = new Date();
+  const { hours, minutes } = mskTimeOfDay(now);
+  const today = mskDayKey(now);
+  if (lastMetricsDay === today || hours * 60 + minutes < metricsHour * 60 + metricsMinute) return;
+  const { players } = await refreshMetrics(db, url, now);
+  lastMetricsDay = today;
+  log(`метрики пересчитаны: игроков ${players}`);
+});
+
 /** Удаление аккаунтов, у которых истёк срок отмены (profile.accountDeletionGraceDays). */
 const accountsTick = singleFlight("удаление аккаунтов", async () => {
   const deleted = await purgeExpiredAccounts(db);
   if (deleted > 0) log(`удалено аккаунтов: ${deleted}`);
+});
+
+/**
+ * Минимизация данных входа (auth.retention): раз в московский день после cleanupTimeMsk — старые сессии
+ * (IP, user agent), коды входа, паузы и счётчики отправки. Сбой — повтор на следующей минуте.
+ */
+const [cleanupHour, cleanupMinute] = auth.retention.cleanupTimeMsk.split(":").map(Number);
+let lastCleanupDay: string | null = null;
+const authCleanupTick = singleFlight("очистка данных входа", async () => {
+  const now = new Date();
+  const { hours, minutes } = mskTimeOfDay(now);
+  const today = mskDayKey(now);
+  if (lastCleanupDay === today || hours * 60 + minutes < cleanupHour * 60 + cleanupMinute) return;
+  const r = await cleanupAuthData(db, now);
+  lastCleanupDay = today;
+  log(
+    `очистка входа: сессий ${r.sessions}, кодов ${r.verifications}, пауз ${r.cooldowns}, счётчиков ${r.counters}`,
+  );
 });
 
 async function main() {
@@ -141,6 +179,8 @@ async function main() {
   await bondsTick();
   await ordersTick();
   await accountsTick();
+  await metricsTick();
+  await authCleanupTick();
 
   const timers = [
     setInterval(marketTick, 60_000),
@@ -151,6 +191,8 @@ async function main() {
     setInterval(ordersTick, orders.checkSeconds * 1000),
     setInterval(bondsTick, bonds.payoutCheckMinutes * 60_000),
     setInterval(accountsTick, profile.accountDeletionCheckMinutes * 60_000),
+    setInterval(metricsTick, 60_000),
+    setInterval(authCleanupTick, 60_000),
   ];
 
   const stop = async (signal: string) => {

@@ -10,6 +10,8 @@ x-build: &build
     NODE_OPTIONS: --max-old-space-size=1536
 
 x-db-url: &db-url postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:?}
+# База агрегатов метрик (docs/metrics.md): пишет worker под metrics_writer, Grafana читает под metrics_reader
+x-metrics-url: &metrics-url postgresql://metrics_writer:${METRICS_WRITER_PASSWORD:?Запустите deploy/init-env.sh}@db:5432/rublics_metrics
 
 # Тестовые флаги — явно пустые, даже если случайно окажутся в .env
 x-no-test-flags: &no-test-flags
@@ -34,7 +36,7 @@ services:
       timeout: 5s
       retries: 20
 
-  # Миграции и seed справочников (достижения, бумаги, обучение, новости) — и завершается
+  # Миграции и seed справочников (достижения, бумаги, обучение, новости), база metrics и её пользователи — и завершается
   migrate:
     build:
       <<: *build
@@ -42,12 +44,14 @@ services:
     image: rublics-migrate:latest
     environment:
       DATABASE_URL: *db-url
+      METRICS_WRITER_PASSWORD: ${METRICS_WRITER_PASSWORD:?Запустите deploy/init-env.sh}
+      METRICS_READER_PASSWORD: ${METRICS_READER_PASSWORD:?Запустите deploy/init-env.sh}
     depends_on:
       db:
         condition: service_healthy
     restart: "no"
 
-  # Котировки MOEX ISS, заявки, выплаты, ночной снимок. Ровно один экземпляр.
+  # Котировки MOEX ISS, заявки, выплаты, ночной снимок и пересчёт метрик. Ровно один экземпляр.
   worker:
     build:
       <<: *build
@@ -57,6 +61,7 @@ services:
     environment:
       <<: *no-test-flags
       DATABASE_URL: *db-url
+      METRICS_DATABASE_URL: *metrics-url
     depends_on:
       db:
         condition: service_healthy
@@ -95,8 +100,45 @@ services:
       - caddy_config:/config
     depends_on:
       - app
+      - grafana
 
-  # Служебные команды (не запускается сам): проверки ISS и почты из deploy/check.sh.
+  # Метрики продукта: https://metrics.<домен> (deploy/DEPLOY.md, «Метрики»). Читает только базу metrics
+  # под metrics_reader (основная база этому пользователю закрыта). Регистрации и анонимного входа нет.
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GF_SERVER_ROOT_URL: https://metrics.${DOMAIN:?}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Запустите deploy/init-env.sh}
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_ALLOW_ORG_CREATE: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "false"
+      # Никаких обращений к зарубежным сервисам: ни телеметрии, ни проверки обновлений, ни скачивания плагинов
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_ANALYTICS_FEEDBACK_LINKS_ENABLED: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+      GF_PUBLIC_DASHBOARDS_ENABLED: "false"
+      METRICS_READER_PASSWORD: ${METRICS_READER_PASSWORD:?Запустите deploy/init-env.sh}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    expose:
+      - "3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Служебные команды (не запускается сам): проверки ISS и почты из deploy/check.sh, ручной пересчёт метрик.
   # Тот же образ, что у worker; получает SMTP-ключ из .env, worker — нет.
   tools:
     image: rublics-worker:latest
@@ -106,9 +148,11 @@ services:
     environment:
       <<: *no-test-flags
       DATABASE_URL: *db-url
+      METRICS_DATABASE_URL: *metrics-url
     restart: "no"
 
 volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  grafana_data:

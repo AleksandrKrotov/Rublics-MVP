@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { CountVisit } from "@/components/metrics/count-visit";
 import { housing, learning, market } from "@/config/economy";
 import { formatInt } from "@/lib/format";
 import { safeNextPath } from "@/lib/safe-redirect";
@@ -26,6 +27,7 @@ async function Slides({ searchParams }: Props) {
 export default function StartPage(props: Props) {
   return (
     <main className="mx-auto min-h-app max-w-md bg-brand">
+      <CountVisit event="start_open" />
       <Suspense fallback={<div className="min-h-app bg-brand" />}>
         <Slides {...props} />
       </Suspense>

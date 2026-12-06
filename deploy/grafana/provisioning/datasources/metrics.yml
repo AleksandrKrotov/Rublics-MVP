@@ -1,0 +1,20 @@
+# База агрегатов метрик (docs/metrics.md) — единственный источник данных Grafana.
+# Пользователь metrics_reader: только чтение и только база rublics_metrics; основная база ему закрыта.
+apiVersion: 1
+prune: true
+datasources:
+  - name: Метрики Рубликс
+    uid: rublics-metrics
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: db:5432
+    user: metrics_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: rublics_metrics
+      sslmode: disable
+      postgresVersion: 1600
+      maxOpenConns: 5
+    secureJsonData:
+      password: $METRICS_READER_PASSWORD

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Деплой и обновление: git pull → сборка → миграции и seed справочников → запуск → очистка.
+# Деплой и обновление: git pull → секреты → сборка → миграции, seed справочников и база метрик → запуск → очистка.
 # Запуск от rublics: bash /opt/rublics/app/deploy/update.sh   (лучше внутри tmux: сборка ~10–20 минут)
 set -euo pipefail
 
@@ -18,6 +18,10 @@ else
 fi
 ok "Версия: $(git -C "$APP_DIR" log -1 --format='%h %s')"
 
+say "Секреты"
+# Дописывает в .env недостающие генерируемые пароли (метрики, Grafana); существующие строки не трогает
+bash "$SCRIPT_DIR/init-env.sh"
+
 # По одному образу: параллельная сборка трёх целей на 4 ГБ RAM может упереться в память.
 # Общая стадия builder собирается один раз, следующие берут её из кэша.
 say "Сборка образов (долго; это нормально)"
@@ -35,8 +39,8 @@ say "Миграции и seed справочников (достижения, б
 dc run --rm migrate
 ok "Миграции применены"
 
-say "Запуск приложения, worker и Caddy"
-dc up -d --no-deps --remove-orphans app worker caddy
+say "Запуск приложения, worker, Grafana и Caddy"
+dc up -d --no-deps --remove-orphans app worker grafana caddy
 ok "Запущено"
 
 say "Очистка старых образов"

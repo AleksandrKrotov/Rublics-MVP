@@ -4,6 +4,25 @@
 	servers {
 		protocols h1 h2
 	}
+
+	# Минимизация данных (docs/data-map.md, «Логи»): журнала доступа нет, но в ошибках и предупреждениях
+	# проксирования Caddy пишет запрос целиком. Убираем IP, User-Agent, Referer и X-Forwarded-For;
+	# Cookie и Authorization Caddy и так заменяет на REDACTED.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers>User-Agent delete
+				request>headers>Referer delete
+				request>headers>X-Forwarded-For delete
+				remote_ip delete
+				client_ip delete
+			}
+		}
+	}
 }
 
 www.{$DOMAIN} {
@@ -24,4 +43,19 @@ www.{$DOMAIN} {
 	# trusted_proxies не задаём: Caddy перезаписывает X-Forwarded-For реальным IP клиента,
 	# на этом держатся лимиты Better Auth по IP.
 	reverse_proxy app:3000
+}
+
+# Метрики продукта (Grafana): вход только по логину и паролю, регистрации и анонимного доступа нет.
+metrics.{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	reverse_proxy grafana:3000
 }

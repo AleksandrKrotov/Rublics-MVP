@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth as authConfig } from "@/config/economy";
 import { jsonError } from "@/lib/api";
 import { db } from "@/lib/db";
+import { touchActiveDay } from "@/lib/metrics/active-day";
 import { initNewUser } from "@/lib/registration";
 import { getUserOrNull, requireUser } from "@/lib/session";
 
@@ -32,9 +33,10 @@ const PROFILE_SELECT = {
 /**
  * Профиль игрока; если его нет (упал хук регистрации) — создаём стартовое состояние заново.
  * initNewUser идемпотентен: недостающее досоздаётся, существующее не трогается.
- * Кешируется на запрос.
+ * Кешируется на запрос. Заодно отмечает активный день игрока для метрик (раз в день, src/lib/metrics/active-day.ts).
  */
 export const ensurePlayer = cache(async (userId: string) => {
+  touchActiveDay(db, userId);
   const profile = await db.profile.findUnique({ where: { userId }, select: PROFILE_SELECT });
   const portfolio = await db.portfolio.findUnique({ where: { userId }, select: { id: true } });
   if (profile && portfolio) return profile;

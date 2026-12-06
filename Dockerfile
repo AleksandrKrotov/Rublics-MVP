@@ -23,7 +23,7 @@ RUN BETTER_AUTH_SECRET=build-only-placeholder-not-used-at-runtime BETTER_AUTH_UR
 
 # ── Миграции и seed: одноразовый сервис `migrate` в compose ──
 FROM builder AS migrate
-CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed"]
+CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed && pnpm metrics:setup"]
 
 # ── Фоновый worker: котировки MOEX ISS и ночной снимок портфелей ──
 FROM builder AS worker

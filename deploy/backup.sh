@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Бэкап базы: pg_dump | gzip в /var/backups/rublics, хранятся последние 7.
+# Журнал cron (backup.log) — раз в неделю сдвигается в backup.log.1…3: хранится не больше 4 недель.
 #   bash deploy/backup.sh                  — сделать бэкап сейчас
 #   bash deploy/backup.sh --install-cron   — поставить в cron (бэкап каждый день, очистка кэша сборки раз в неделю)
 set -euo pipefail
@@ -9,6 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 KEEP=7
+LOG_WEEKS=4 # текущий backup.log + (LOG_WEEKS - 1) недельных архивов
 CRON_MARK="# rublics-deploy"
 
 install_cron() {
@@ -25,6 +27,21 @@ install_cron() {
   crontab -l | grep -- "$CRON_MARK"
 }
 
+# Ротация backup.log без root и logrotate: раз в 7 дней копия → backup.log.1, сам файл обрезается.
+# Обрезаем, а не переименовываем: cron уже открыл его на дозапись (>>), запись продолжится с начала.
+rotate_log() {
+  local log="$BACKUP_DIR/backup.log" i
+  [[ -s "$log" ]] || return 0
+  if [[ -e "$log.1" && -z "$(find "$log.1" -mtime +6)" ]]; then return 0; fi
+  rm -f -- "$log.$((LOG_WEEKS - 1))"
+  for ((i = LOG_WEEKS - 2; i >= 1; i--)); do
+    [[ -e "$log.$i" ]] && mv -f -- "$log.$i" "$log.$((i + 1))"
+  done
+  cp -p -- "$log" "$log.1"
+  touch -- "$log.1"
+  : >"$log"
+}
+
 if [[ "${1:-}" == "--install-cron" ]]; then
   install_cron
   exit 0
@@ -35,6 +52,7 @@ require_env_file
 [[ -d "$BACKUP_DIR" ]] || die "Нет папки $BACKUP_DIR (её создаёт server-setup.sh)."
 
 umask 077
+rotate_log
 STAMP="$(date -u +%Y-%m-%d_%H%M%S)"
 OUT="$BACKUP_DIR/rublics-$STAMP.sql.gz"
 TMP="$OUT.part"

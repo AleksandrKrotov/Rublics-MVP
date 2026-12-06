@@ -452,4 +452,37 @@ export const auth = {
    * у игроков со старой версией согласие спрашивается заново (/welcome). Пока тексты готовятся — "draft".
    */
   consentVersion: "draft",
+  /**
+   * Хранение служебных данных входа (docs/data-map.md, «Cookie и логи»): worker раз в сутки
+   * (src/lib/auth-cleanup.ts) удаляет сессии, истёкшие больше sessionKeepDays дней назад (в них IP и user agent),
+   * коды входа (verifications) и паузы (otp_cooldowns) старше otpKeepDays, счётчики отправки — за прошедшие окна.
+   */
+  retention: { sessionKeepDays: 1, otpKeepDays: 1, cleanupTimeMsk: "04:00" },
+} as const;
+
+/**
+ * Метрики продукта (docs/metrics.md): отдельная база агрегатов, Grafana на metrics.<домен>.
+ * Игрокам ничего не показывается.
+ */
+export const metrics = {
+  /** Пилот начался: на дашбордах исчезает пометка «данные тестовых аккаунтов». */
+  pilotStarted: false,
+  /** Ночной пересчёт в worker — после снимков портфелей (rating.snapshotTimeMsk), МСК. */
+  refreshTimeMsk: "01:00",
+  /** Окна активности, дней (включая текущий): WAU и MAU. */
+  wauDays: 7,
+  mauDays: 30,
+  /** Удержание: игрок активен на N-й день после дня регистрации (день регистрации — 0). */
+  retentionDays: [1, 7, 30],
+  /** Воронка: «активны на 7-й день». */
+  funnelActiveDay: 7,
+  /**
+   * Time to First Value: от регистрации до первой ценности по уровню из опроса, минут.
+   * Новичок — первый урок с наградой, Средний — первый пройденный квест, Продвинутый — первая заявка SL или TP.
+   */
+  ttfvTargetMinutes: { lesson: 7, quest: 10, stopOrder: 5 },
+  /** «Pro»-поведение: портфель из N+ бумаг минимум из M отраслей (или заявка SL/TP) после блока 1. */
+  pro: { minPapers: 5, minSectors: 3 },
+  /** Анонимные счётчики: не больше стольких отметок за день на событие (защита от накрутки). */
+  counterDailyCap: 1_000_000,
 } as const;
