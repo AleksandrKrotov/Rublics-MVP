@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Сценарии k6: свой рантайм (open, __ENV), не Node и не браузер
+    "loadtest/**",
   ]),
 ]);
 

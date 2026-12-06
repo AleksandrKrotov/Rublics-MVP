@@ -38,3 +38,8 @@ coverage
 # тесты
 test-results
 playwright-report
+
+# нагрузочный тест: сессии игроков lt_* и отчёты
+loadtest/tokens.json
+loadtest/report-*.html
+loadtest/summary-*.json
