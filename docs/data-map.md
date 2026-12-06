@@ -87,7 +87,7 @@
    ```bash
    docker compose --env-file /opt/rublics/.env -f /opt/rublics/app/deploy/compose.prod.yml logs grafana | grep -iE 'login|auth' | tail -5
    ```
-5. journald — размер и срок хранения (по умолчанию до 10% диска, без срока):
+5. journald — размер и срок хранения (`deploy/server-setup.sh` ставит до 200 МБ и 4 недели; без него — до 10% диска, без срока):
    ```bash
    journalctl --disk-usage && grep -vE '^#|^$' /etc/systemd/journald.conf /etc/systemd/journald.conf.d/*.conf 2>/dev/null
    ```
@@ -120,4 +120,5 @@
 | Логи контейнеров (`app`, `worker`, `db`, `caddy`, `grafana`) | Docker `json-file` | до 30 МБ на контейнер (3 × 10 МБ), по размеру; при пересоздании контейнера — удаляются | Docker; IP в логах Caddy не пишется |
 | Журнал бэкапов | `/var/backups/rublics/backup.log*` | до 4 недель | `deploy/backup.sh` (`LOG_WEEKS`) |
 | Бэкапы базы (вся база, в т. ч. `sessions`) | `/var/backups/rublics/rublics-*.sql.gz` | 7 последних (неделя) | `deploy/backup.sh` (`KEEP`) |
-| Системные логи (journald, `auth.log`, `ufw.log`, `syslog`) | сервер | по настройкам Ubuntu (см. «Что проверить на сервере», п. 5–9) | journald, logrotate |
+| Системный журнал journald | `/var/log/journal` | до 200 МБ и не дольше 4 недель (`SystemMaxUse=200M`, `MaxRetentionSec=4week` в `/etc/systemd/journald.conf.d/rublics.conf`) | journald; настройку ставит `deploy/server-setup.sh` |
+| Системные логи (`auth.log`, `ufw.log`, `syslog`) | сервер | по настройкам Ubuntu (см. «Что проверить на сервере», п. 6–9) | logrotate |

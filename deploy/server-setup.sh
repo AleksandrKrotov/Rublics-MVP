@@ -108,6 +108,22 @@ else
   ok "Логи контейнеров: до 3 файлов по 10 МБ (действует для новых контейнеров)"
 fi
 
+say "Срок хранения journald"
+JOURNALD_DROPIN=/etc/systemd/journald.conf.d/rublics.conf
+JOURNALD_WANT='# Создано deploy/server-setup.sh (Рубликс): журнал не больше 200 МБ и не дольше 4 недель (docs/data-map.md)
+[Journal]
+SystemMaxUse=200M
+MaxRetentionSec=4week'
+if [[ -f "$JOURNALD_DROPIN" ]] && [[ "$(cat "$JOURNALD_DROPIN")" == "$JOURNALD_WANT" ]]; then
+  ok "journald уже настроен"
+else
+  install -d -m 755 /etc/systemd/journald.conf.d
+  printf '%s\n' "$JOURNALD_WANT" >"$JOURNALD_DROPIN"
+  chmod 644 "$JOURNALD_DROPIN"
+  systemctl restart systemd-journald
+  ok "journald: до 200 МБ, не дольше 4 недель"
+fi
+
 say "Пользователь $APP_USER в группе docker"
 usermod -aG docker "$APP_USER"
 ok "Готово (подействует после повторного входа по SSH)"
