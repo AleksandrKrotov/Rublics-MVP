@@ -1,6 +1,6 @@
 // Смена ника (макет «15.1»). Ник проверяется сразу (без ручной проверки), уникален без учёта регистра.
 import { Suspense } from "react";
-import { CharacterFace } from "@/components/character/figure";
+import { CharacterAvatar } from "@/components/character/avatar";
 import { defaultLook, parseLook } from "@/content/character";
 import { profile as cfg } from "@/config/economy";
 import { db } from "@/lib/db";
@@ -27,7 +27,7 @@ async function NicknameChange() {
       <div className="flex items-center gap-3 rounded-[20px] bg-white px-4 py-3.5">
         <span className="flex size-12 flex-none rounded-full bg-violet p-1">
           <span className="flex size-10 items-end justify-center overflow-hidden rounded-full bg-violet-soft">
-            <CharacterFace look={parseLook(p.baseLook) ?? defaultLook} outfit={outfit} size={40} />
+            <CharacterAvatar variant="portrait" look={parseLook(p.baseLook) ?? defaultLook} worn={outfit} size={40} />
           </span>
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">

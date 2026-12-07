@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { wardrobeAction } from "@/app/(app)/profile/wardrobe/actions";
-import { CharacterFigure } from "@/components/character/figure";
+import { CharacterAvatar } from "@/components/character/avatar";
 import { HousingScene } from "@/components/character/housing";
 import { CoinIcon } from "@/components/coin-badge";
 import { housing, wardrobe as cfg, type WardrobeItemCode } from "@/config/economy";
@@ -30,7 +30,7 @@ import {
   type WardrobeItem,
 } from "@/content/wardrobe";
 import { formatInt, plural } from "@/lib/format";
-import { canRefund, goalProgress, outfitColors, resolveOutfit, type Outfit } from "@/lib/wardrobe/rules";
+import { canRefund, goalProgress, resolveOutfit, wornItems, type Outfit } from "@/lib/wardrobe/rules";
 import { OfflineHint, useOnline } from "@/components/offline";
 import { cn } from "@/lib/utils";
 
@@ -107,7 +107,7 @@ export function WardrobeBoard({
 
   const ownedBy = useMemo(() => new Map(owned.map((o) => [o.itemCode, o])), [owned]);
   const outfit = useMemo(() => resolveOutfit(owned, stage), [owned, stage]);
-  const name = (item: WardrobeItem) => itemName(item, look.top);
+  const name = (item: WardrobeItem) => itemName(item, look);
   const home = housingOf(stage);
 
   const list = wardrobeItems.filter((item) => {
@@ -455,7 +455,7 @@ function ItemSheet({
             <HousingScene stage={room ? stage : (housing.stages.find((h) => fitsHousing(item.slot as InteriorSlot, h.stage))?.stage ?? stage)} interior={{ [item.slot]: item.code }} />
           ) : (
             <div className="-mb-1 w-[108px]">
-              <CharacterFigure look={look} outfit={outfitColors(preview)} width={108} label={`Предпросмотр: ${name}`} />
+              <CharacterAvatar look={look} worn={wornItems(preview)} width={108} label={`Предпросмотр: ${name}`} />
             </div>
           )}
           <span className="absolute top-3 left-3 flex h-6 items-center rounded-xl bg-white px-2.5 text-xs font-semibold">Предпросмотр</span>

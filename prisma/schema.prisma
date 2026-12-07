@@ -386,7 +386,7 @@ model Profile {
   nicknameChangedAt    DateTime?
 
   characterName     String? // «Меня зовут» — имя персонажа
-  baseLook          Json? // образ из экрана создания персонажа {skin, hair, top} (src/content/character.ts); NULL — персонажа ещё нет
+  baseLook          Json? // образ из экрана создания персонажа {skin, hair, top, face, hairStyle, topStyle, bottom, shoes, accessory} (src/content/character.ts); NULL — персонажа ещё нет
   activeTitleItemId String? // титул из наград; если пусто — титул по уровню
   activeFrameItemId String?
 

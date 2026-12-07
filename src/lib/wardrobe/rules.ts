@@ -6,6 +6,7 @@ import {
   findItem,
   interiorSlots,
   isInteriorSlot,
+  isStarter,
   outfitSlots,
   starterFor,
   type InteriorSlot,
@@ -36,17 +37,18 @@ export function resolveOutfit(owned: Pick<OwnedItem, "itemCode" | "equipped">[],
   return out;
 }
 
-/** Цвета надетого для рисунка персонажа (null — слот пустой). Верх стартовый — цвет толстовки из образа. */
-export type OutfitColors = { top: string | null; bottom: string; shoes: string; head: WardrobeItemCode | null; accessory: WardrobeItemCode | null };
+/**
+ * Надетое для рисунка персонажа: код купленной вещи по слоту одежды или null —
+ * слот из образа (стартовые худи, джинсы, кеды рисуются по Profile.baseLook) или пустой.
+ */
+export type Worn = Record<OutfitSlot, WardrobeItemCode | null>;
 
-export function outfitColors(outfit: Outfit | null): OutfitColors {
-  return {
-    top: !outfit?.top || outfit.top.code === "hoodie_base" ? null : outfit.top.color,
-    bottom: outfit?.bottom?.color ?? starterFor("bottom")!.color,
-    shoes: outfit?.shoes?.color ?? starterFor("shoes")!.color,
-    head: outfit?.head?.code ?? null,
-    accessory: outfit?.accessory?.code ?? null,
+export function wornItems(outfit: Outfit | null): Worn {
+  const code = (slot: OutfitSlot) => {
+    const item = outfit?.[slot];
+    return item && !isStarter(item.code) ? item.code : null;
   };
+  return { head: code("head"), top: code("top"), bottom: code("bottom"), shoes: code("shoes"), accessory: code("accessory") };
 }
 
 /** Срок возврата покупки. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { housing, housingStageForLevel, levels, wardrobe } from "@/config/economy";
 import { fitsHousing, housingSpots } from "@/content/housing";
 import { findItem, interiorSlots, isStarter, starterFor, wardrobeItems } from "@/content/wardrobe";
-import { canRefund, displacedBy, goalProgress, outfitColors, refundDeadline, resolveOutfit } from "@/lib/wardrobe/rules";
+import { canRefund, displacedBy, goalProgress, refundDeadline, resolveOutfit, wornItems } from "@/lib/wardrobe/rules";
 
 describe("каталог и цены", () => {
   it("у каждого предмета есть цена в economy.ts и наоборот", () => {
@@ -47,7 +47,7 @@ describe("что надето", () => {
   it("без покупок — стартовые вещи, голова и аксессуар пустые", () => {
     const o = resolveOutfit([], 1);
     expect([o.top?.code, o.bottom?.code, o.shoes?.code, o.head, o.accessory]).toEqual(["hoodie_base", "jeans_dark", "sneakers_white", null, null]);
-    expect(outfitColors(o)).toEqual({ top: null, bottom: findItem("jeans_dark")!.color, shoes: "#ffffff", head: null, accessory: null });
+    expect(wornItems(o)).toEqual({ top: null, bottom: null, shoes: null, head: null, accessory: null });
   });
 
   it("надетый платный предмет заменяет стартовый; снятый — нет", () => {
@@ -60,7 +60,7 @@ describe("что надето", () => {
     );
     expect(o.top?.code).toBe("hoodie_violet");
     expect(o.head).toBeNull();
-    expect(outfitColors(o).top).toBe(findItem("hoodie_violet")!.color);
+    expect(wornItems(o).top).toBe("hoodie_violet");
   });
 
   it("интерьер без места в жилье не ставится", () => {

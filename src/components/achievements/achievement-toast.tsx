@@ -5,6 +5,7 @@
 // квеста, сделки). Прочитанным отмечается, когда тост скрылся (время вышло, закрыли, нажали): если страницу
 // перезагрузили посреди показа — тост покажется ещё раз, а не потеряется.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { companionSay } from "@/lib/character/companion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CoinIcon } from "@/components/coin-badge";
@@ -57,6 +58,12 @@ export function AchievementToast() {
     }
     setQueue((q) => q.filter((n) => n.id !== currentId));
   }, [currentId]);
+
+  // Помощник гордится вместе с игроком — один раз на пачку ачивок
+  const hasNotice = Boolean(current);
+  useEffect(() => {
+    if (hasNotice) companionSay("achievement");
+  }, [hasNotice]);
 
   useEffect(() => {
     if (!current) return;

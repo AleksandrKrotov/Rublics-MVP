@@ -9,6 +9,7 @@ import { formatInt, formatRub } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { scrollAppToTop } from "@/lib/scroll-top";
 import { announceAchievements } from "@/lib/achievement-events";
+import { companionSay } from "@/lib/character/companion";
 import { CoinIcon } from "@/components/coin-badge";
 
 // Тест шага (урока или блока) и финальный тест блока (макеты «9 · Экзамен блока», «9.1 · Итоги экзамена»).
@@ -92,6 +93,7 @@ function Letter({ k, tone }: { k: number; tone: "idle" | "picked" | "right" | "w
 /** Новый уровень — отдельный экран после итогов. */
 function LevelUpScreen({ ups, onDone }: { ups: LevelUp[]; onDone: () => void }) {
   const top = ups.at(-1)!;
+  useEffect(() => companionSay("levelUp"), []);
   const frames = ups.filter((u) => u.frame);
   const rub = ups.reduce((s, u) => s + u.rubliks, 0);
   return (
@@ -569,7 +571,10 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
     try {
       const c = await post<Checked>(`/api/learning/attempts/${attempt.id}/answers`, { questionId: q.id, optionId: picked });
       if (exam) await goNext();
-      else setChecked(c);
+      else {
+        setChecked(c);
+        companionSay(c.correct ? "correct" : "wrong");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

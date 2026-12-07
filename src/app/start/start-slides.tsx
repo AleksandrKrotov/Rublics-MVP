@@ -2,8 +2,8 @@
 
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CharacterFace } from "@/components/character/figure";
-import type { Look } from "@/content/character";
+import { CharacterAvatar } from "@/components/character/avatar";
+import { defaultLook, type Look } from "@/content/character";
 import { cn } from "@/lib/utils";
 
 export type SlideNumbers = {
@@ -189,16 +189,16 @@ function SlideMarket({ n }: { n: SlideNumbers }) {
 }
 
 const LEADERS: { place: number; name: string; xp: string; look: Look; me?: boolean }[] = [
-  { place: 1, name: "Быстрый_Ёж", xp: "2 840", look: { skin: "tan", hair: "black", top: "red" } },
-  { place: 2, name: "Лисий_Хвост", xp: "2 615", look: { skin: "light", hair: "brown", top: "violet" } },
-  { place: 128, name: "Ты", xp: "340", look: { skin: "light", hair: "black", top: "gray" }, me: true },
+  { place: 1, name: "Быстрый_Ёж", xp: "2 840", look: { ...defaultLook, skin: "tan", hair: "black", top: "red", hairStyle: "curly", topStyle: "sweatshirt" } },
+  { place: 2, name: "Лисий_Хвост", xp: "2 615", look: { ...defaultLook, skin: "light", hair: "red", top: "violet", hairStyle: "tail", face: "soft" } },
+  { place: 128, name: "Ты", xp: "340", look: { ...defaultLook, skin: "light", hair: "black", top: "gray" }, me: true },
 ];
 
 function Avatar({ look, size, ring }: { look: Look; size: number; ring: string }) {
   return (
     <span className={cn("flex flex-none rounded-full p-1", ring)} style={{ width: size, height: size }}>
       <span className="flex flex-1 items-end justify-center overflow-hidden rounded-full bg-violet-soft">
-        <CharacterFace look={look} size={size - 8} />
+        <CharacterAvatar variant="portrait" look={look} size={size - 8} />
       </span>
     </span>
   );

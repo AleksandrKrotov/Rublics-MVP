@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Clock, Minus, Plus } from "lucide-react";
@@ -13,6 +13,7 @@ import { buyReserve, orderDescription, PRICE_PROBLEM_TEXT, priceProblem, type Pe
 import { cn } from "@/lib/utils";
 import { OfflineHint, useOnline } from "@/components/offline";
 import { announceAchievements } from "@/lib/achievement-events";
+import { companionSay } from "@/lib/character/companion";
 
 type Side = "BUY" | "SELL";
 type Kind = "MARKET" | PendingType;
@@ -158,6 +159,15 @@ export function TradeForm(props: Props) {
           ? `Столько свободных ${isBond ? "облигаций" : "акций"} нет`
           : null;
 
+  // Помощник: биржа закрыта — при открытии формы; не хватает рубликов — когда сумма перевалила за свободные
+  const noMoney = side === "BUY" && lotsValid && !levelProblem && need > cash;
+  useEffect(() => {
+    if (!props.marketOpen) companionSay("marketClosed");
+  }, [props.marketOpen]);
+  useEffect(() => {
+    if (noMoney) companionSay("noMoney");
+  }, [noMoney]);
+
   async function submit() {
     if (!confirmKey || sending) return;
     setSending(true);
@@ -175,12 +185,17 @@ export function TradeForm(props: Props) {
       const data = await res.json();
       if (res.ok) {
         if (pending) setPlaced({ kind: kind as PendingType, lots, level: level! });
-        else setResult(data);
+        else {
+          setResult(data);
+          companionSay(side === "BUY" ? "buy" : "sell");
+        }
         router.refresh();
         announceAchievements();
         return;
       }
       const err = data.error ?? {};
+      if (err.code === "INSUFFICIENT_FUNDS") companionSay("noMoney");
+      if (err.code === "MARKET_CLOSED") companionSay("marketClosed");
       if (err.code === "PRICE_CHANGED" && err.details?.price) {
         setPrice(err.details.price);
         setConfirmKey(crypto.randomUUID()); // новая цена — новое подтверждение

@@ -8,7 +8,8 @@ import { fitsHousing } from "@/content/housing";
 import { findItem, isInteriorSlot, isStarter, priceOf, wardrobeItems, type WardrobeItem } from "@/content/wardrobe";
 import type { Db } from "@/lib/db-client";
 import { insertLedger } from "@/lib/learning/rewards";
-import { canRefund, outfitColors, refundDeadline, resolveOutfit } from "@/lib/wardrobe/rules";
+import { defaultLook, parseLook } from "@/content/character";
+import { canRefund, refundDeadline, resolveOutfit, wornItems } from "@/lib/wardrobe/rules";
 import { syncHousing } from "@/lib/wardrobe/housing";
 
 type Tx = Parameters<Parameters<Db["$transaction"]>[0]>[0];
@@ -147,8 +148,20 @@ export async function getWardrobeState(db: Db, userId: string) {
   };
 }
 
-/** Цвета надетого — для аватара на других экранах. */
+/** Надетое — для аватара на других экранах. */
 export async function getPlayerOutfit(db: Db, userId: string) {
   const s = await getWardrobeState(db, userId);
-  return outfitColors(resolveOutfit(s.owned, s.housing.stage));
+  return wornItems(resolveOutfit(s.owned, s.housing.stage));
+}
+
+/**
+ * Образ и надетая одежда для персонажа (Главная, облачко помощника): два лёгких запроса,
+ * без пересчёта жилья — интерьер здесь не нужен.
+ */
+export async function getPlayerAppearance(db: Db, userId: string) {
+  const [p, owned] = await Promise.all([
+    db.profile.findUnique({ where: { userId }, select: { baseLook: true } }),
+    db.userItem.findMany({ where: { userId, equipped: true }, select: { itemCode: true, equipped: true }, orderBy: { acquiredAt: "asc" } }),
+  ]);
+  return { look: parseLook(p?.baseLook) ?? defaultLook, worn: wornItems(resolveOutfit(owned, Number.MAX_SAFE_INTEGER)) };
 }

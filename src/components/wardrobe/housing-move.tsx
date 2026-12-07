@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { HousingScene } from "@/components/character/housing";
 import { ACHIEVEMENTS_EVENT } from "@/lib/achievement-events";
+import { companionSay } from "@/lib/character/companion";
 
 type Move = { level: number; title: string; from: { stage: number; name: string }; to: { stage: number; name: string }; displaced: number };
 
@@ -50,7 +51,9 @@ export function HousingMoveDialog() {
   }, []);
 
   useEffect(() => {
-    if (move) primary.current?.focus();
+    if (!move) return;
+    primary.current?.focus();
+    companionSay("move");
   }, [move]);
 
   const close = (goHome: boolean) => {

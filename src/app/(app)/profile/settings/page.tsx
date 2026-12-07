@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { canChangeNickname, formatDayMonth, nicknameChangeAvailableAt } from "@/lib/nickname/rules";
 import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
+import { CompanionModePicker } from "./companion-mode";
 import { BackHeader, Chevron, row, RowIcon, rowSep } from "./ui";
 
 const ICON_USER = "M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c0-4 3.6-6 8-6s8 2 8 6";
@@ -119,6 +120,13 @@ async function Settings() {
         <h2 className={h2}>Родитель</h2>
         <div className={card}>
           <SoonRow d={ICON_PARENT} title="Подключить родителя" sub="Родитель сможет следить за твоим прогрессом" />
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className={h2}>Персонаж</h2>
+        <div className={card}>
+          <CompanionModePicker />
         </div>
       </section>
 

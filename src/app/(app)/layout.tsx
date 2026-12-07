@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AchievementToast } from "@/components/achievements/achievement-toast";
 import { BottomNav } from "@/components/bottom-nav";
+import { CompanionHost } from "@/components/character/companion";
 import { SplashScreen } from "@/components/splash/splash-screen";
 import { OfflineBanner } from "@/components/offline";
 import { HousingMoveDialog } from "@/components/wardrobe/housing-move";
@@ -32,6 +33,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
       <BottomNav />
       <AchievementToast />
       <HousingMoveDialog />
+      <CompanionHost />
     </>
   );
 }

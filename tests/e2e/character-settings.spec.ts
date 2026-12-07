@@ -95,6 +95,28 @@ test.describe("персонаж и ник", () => {
     expect(sql(`select coins from wallets where "userId" = '${id}'`)[0]).toBe("0");
     await player.context.close();
   });
+
+  test("помощник: на Главной персонажа нет, режим «Скрыть» сохраняется; API образа — только свой", async ({ browser, request }) => {
+    expect((await request.get("/api/character")).status()).toBe(401);
+    const player = await apiPlayer(browser, "char-buddy");
+    const own = await player.request.get("/api/character");
+    expect(own.status()).toBe(200);
+    expect((await own.json()).look).toMatchObject({ skin: "beige", hairStyle: "short", topStyle: "hoodie" });
+
+    const page = await player.context.newPage();
+    await page.goto("/");
+    await expect(page.getByTestId("streak-card")).toBeVisible();
+    await expect(page.getByTestId("character-figure")).toHaveCount(0);
+    await expect(page.getByTestId("companion")).toHaveCount(0);
+
+    await page.goto("/profile/settings");
+    const hide = page.getByTestId("companion-mode").getByRole("radio", { name: "Скрыть" });
+    await hide.click();
+    await expect(hide).toHaveAttribute("aria-checked", "true");
+    await page.reload();
+    await expect(page.getByTestId("companion-mode").getByRole("radio", { name: "Скрыть" })).toHaveAttribute("aria-checked", "true");
+    await player.context.close();
+  });
 });
 
 test.describe("настройки", () => {

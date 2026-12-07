@@ -2,13 +2,15 @@
 
 // Редактор персонажа (макет «15.3 · Создание персонажа»): образ → ник → «Привет, ник!» и +монеты.
 // Тот же редактор открывает «Изменить образ» в профиле — без шага ника и без монет (mode="edit").
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createCharacter, updateLook } from "@/app/character/actions";
 import { CoinIcon } from "@/components/coin-badge";
-import { CharacterFigure, CharacterRoom } from "@/components/character/figure";
-import { lookOptions, lookParts, type Look } from "@/content/character";
+import { CharacterAvatar } from "@/components/character/avatar";
+import { HousingScene } from "@/components/character/housing";
+import { lookOption, lookOptions, lookParts, type Look, type LookPart } from "@/content/character";
+import { playGesture } from "@/lib/character/motion";
 import { profile } from "@/config/economy";
 import { formatInt } from "@/lib/format";
 import { generateNickname } from "@/lib/nickname/generate";
@@ -28,6 +30,15 @@ export function CharacterEditor(props: Props) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ nickname: string; coins: number; nextHref: string } | null>(null);
+  // Персонаж показывает обновку жестом (только по выбору, без постоянной анимации)
+  const art = useRef<HTMLDivElement>(null);
+  const pick = (part: LookPart, id: string) => {
+    setLook({ ...look, [part]: id });
+    playGesture(art.current, part === "hairStyle" || part === "hair" ? "hair" : part === "shoes" || part === "bottom" ? "shuffle" : "pose");
+  };
+  useEffect(() => {
+    if (step === 3) playGesture(art.current, "victory");
+  }, [step]);
 
   // Ник: готовые варианты («Другой вариант») или свой
   const suggestions = props.mode === "create" && props.suggestions.length ? props.suggestions : [generateNickname()];
@@ -65,7 +76,7 @@ export function CharacterEditor(props: Props) {
   return (
     <div className="flex flex-col">
       <div className="relative h-[300px] overflow-hidden">
-        <CharacterRoom />
+        <HousingScene stage={1} />
         {props.mode === "edit" && (
           <Link
             href="/profile"
@@ -77,8 +88,8 @@ export function CharacterEditor(props: Props) {
             </svg>
           </Link>
         )}
-        <div className="absolute bottom-[30px] left-1/2 -ml-[57px] w-[114px]">
-          <CharacterFigure look={look} />
+        <div ref={art} className="absolute bottom-[30px] left-1/2 -ml-[57px] w-[114px]">
+          <CharacterAvatar look={look} emotion={step === 3 ? "happy" : "neutral"} />
         </div>
       </div>
 
@@ -100,26 +111,43 @@ export function CharacterEditor(props: Props) {
               {props.mode === "edit" ? "Новый образ сразу появится в профиле." : "Его увидят другие игроки. Образ потом можно поменять в профиле."}
             </span>
           </div>
-          {lookParts.map(({ part, title }) => (
+          {lookParts.map(({ part, title, kind }) => (
             <div key={part} className="flex flex-col gap-2" role="radiogroup" aria-label={title}>
-              <span className="text-[13px] font-medium text-t2">{title}</span>
-              <div className="flex gap-2.5">
+              <span className="text-[13px] font-medium text-t2">
+                {title}
+                {kind === "chip" && <span className="text-ink"> · {lookOption(part, look[part]).label}</span>}
+              </span>
+              <div className={cn("flex gap-2.5", kind === "chip" && "-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none]")}>
                 {lookOptions[part].map((o) => {
                   const on = look[part] === o.id;
-                  return (
+                  return kind === "swatch" ? (
                     <button
                       key={o.id}
                       type="button"
                       role="radio"
                       aria-checked={on}
                       aria-label={o.label}
-                      onClick={() => setLook({ ...look, [part]: o.id })}
+                      onClick={() => pick(part, o.id)}
                       className={cn(
-                        "flex size-12 rounded-full border-[3px] bg-white p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "flex size-12 flex-none rounded-full border-[3px] bg-white p-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         on ? "border-violet" : "border-transparent",
                       )}
                     >
                       <span className="block size-full rounded-full" style={{ background: o.color }} />
+                    </button>
+                  ) : (
+                    <button
+                      key={o.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => pick(part, o.id)}
+                      className={cn(
+                        "flex h-10 flex-none items-center rounded-[20px] border-2 px-3.5 text-sm font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        on ? "border-violet bg-violet-soft text-violet" : "border-transparent bg-white",
+                      )}
+                    >
+                      {o.label}
                     </button>
                   );
                 })}

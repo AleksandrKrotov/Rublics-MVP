@@ -15,7 +15,7 @@ import { EXTERNAL_RUBLIK_SOURCES } from "@/lib/portfolio/flows";
 import { portfolioStrengthOf, type StrengthHolding } from "@/lib/profile/strength";
 import { housingOf } from "@/content/housing";
 import { getWardrobeState } from "@/lib/wardrobe/service";
-import { outfitColors, resolveOutfit } from "@/lib/wardrobe/rules";
+import { resolveOutfit, wornItems } from "@/lib/wardrobe/rules";
 
 /** Шапка профиля: ник, уровень, XP, серия, дата регистрации. */
 export async function getProfileHeader(userId: string) {
@@ -34,7 +34,7 @@ export async function getProfileHeader(userId: string) {
     coins: wallet?.coins ?? 0,
     nickname: user.profile?.nickname ?? "",
     look: parseLook(user.profile?.baseLook) ?? defaultLook,
-    outfit: outfitColors(outfit),
+    outfit: wornItems(outfit),
     home: {
       stage: wardrobe.housing.stage,
       name: housingOf(wardrobe.housing.stage).name,

@@ -2,13 +2,13 @@
 // Персонаж — Profile.baseLook (макет «15.3»), «Изменить образ» → /profile/look, «Настройки» → /profile/settings.
 // Жильё — по уровню (src/content/housing.ts), надетые предметы и интерьер — гардероб. Лига — позже.
 import Link from "next/link";
-import { CharacterFace, CharacterFigure } from "@/components/character/figure";
+import { CharacterAvatar } from "@/components/character/avatar";
 import { HousingScene } from "@/components/character/housing";
 import { CoinBadge } from "@/components/coin-badge";
 import { IconFlame } from "@/components/icons";
 import type { Look } from "@/content/character";
 import type { InteriorSlot } from "@/content/wardrobe";
-import type { OutfitColors } from "@/lib/wardrobe/rules";
+import type { Worn } from "@/lib/wardrobe/rules";
 import { levels } from "@/config/economy";
 import { formatDateNumeric, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ type OwnHeader = {
   coins: number;
   nickname: string;
   look: Look;
-  outfit: OutfitColors;
+  outfit: Worn;
   home: { stage: number; name: string; interior: Partial<Record<InteriorSlot, string>> };
   joinedAt: Date;
   level: { level: number; title: string; xp: number; levelXp: number; levelNeed: number | null; nextLevelXp: number | null };
@@ -80,7 +80,7 @@ export function ProfileHeader(props: HeaderProps) {
       <div className="relative h-[300px] overflow-hidden" data-testid="profile-hero">
         <HousingScene stage={data.home.stage} interior={data.home.interior} />
         <div className="absolute bottom-[42px] left-1/2 -ml-[57px] w-[114px]">
-          <CharacterFigure look={data.look} outfit={data.outfit} label={`Персонаж ${data.nickname}`} />
+          <CharacterAvatar look={data.look} worn={data.outfit} label={`Персонаж ${data.nickname}`} />
         </div>
         <span
           className="absolute bottom-11 left-4 flex h-7 items-center gap-1.5 rounded-[14px] bg-white/90 px-3 text-xs font-semibold"
@@ -96,7 +96,7 @@ export function ProfileHeader(props: HeaderProps) {
         <div className="flex items-center gap-3">
           <span className="flex size-14 flex-none rounded-full p-1" style={{ background: frameColor(level.level) }}>
             <span className="flex size-12 items-end justify-center overflow-hidden rounded-full bg-violet-soft">
-              <CharacterFace look={data.look} outfit={data.outfit} size={48} />
+              <CharacterAvatar variant="portrait" look={data.look} worn={data.outfit} size={48} />
             </span>
           </span>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
