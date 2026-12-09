@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { isDemoMode } from "@/lib/demo/guard";
 import { playerExists } from "@/lib/profile/player-lookup";
 
 /** /players/<ник>[/вкладка] — ник из адреса. */
@@ -20,6 +21,15 @@ export async function proxy(request: NextRequest) {
   const isStart = pathname === "/start";
   // Документы (/legal/*) открываются со страницы входа — без сессии
   const isPublic = pathname.startsWith("/legal/");
+
+  // Демо-стенд (DEMO_MODE=1, база *_demo): вход без регистрации. Без сессии — сразу демо-игрок
+  // (/api/demo/start), вход по почте и слайды не нужны: /login и /start тоже туда — маршрут сам решит,
+  // жива ли сессия (так устаревшая cookie после сброса базы не зациклит /login ↔ /).
+  if (isDemoMode() && pathname !== "/demo/busy" && !isPublic && (!hasSession || isLogin || isStart)) {
+    const url = new URL("/api/demo/start", request.url);
+    if (!isLogin && !isStart && pathname !== "/") url.searchParams.set("next", pathname + search);
+    return NextResponse.redirect(url);
+  }
 
   if (!hasSession && pathname === "/") {
     return NextResponse.redirect(new URL("/start", request.url));

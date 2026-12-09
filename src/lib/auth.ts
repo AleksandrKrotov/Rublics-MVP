@@ -6,6 +6,7 @@ import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
 import { auth as authConfig } from "@/config/economy";
 import { db } from "@/lib/db";
+import { isDemoMode } from "@/lib/demo/guard";
 import { hasLoginConsent } from "@/lib/login-consent";
 import { sendLoginCode } from "@/lib/mailer";
 import { clearOtpCooldown, reserveOtpSend } from "@/lib/otp-cooldown";
@@ -50,6 +51,10 @@ export const auth = betterAuth({
     // (встроенный лимит Better Auth считает по IP, а не по почте).
     // Атомарная бронь: параллельные запросы не проскочат паузу.
     before: createAuthMiddleware(async (ctx) => {
+      // Демо-стенд: вход только без регистрации (/api/demo/start), коды и письма не отправляются
+      if (isDemoMode() && (ctx.path.startsWith("/email-otp") || ctx.path.startsWith("/sign-in"))) {
+        throw new APIError("FORBIDDEN", { code: "DEMO_MODE", message: "В демо-версии вход по почте выключен." });
+      }
       if (ctx.path !== SEND_OTP_PATH) return;
       // Без трёх галочек экрана входа (документы, персональные данные, 14 лет) код не отправляем.
       // Проверка до брони паузы и счётчиков: отказ ничего не расходует.

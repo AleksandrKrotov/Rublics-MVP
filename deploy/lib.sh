@@ -9,8 +9,29 @@ REPO_URL="${REPO_URL:-https://github.com/AleksandrKrotov/Rublics-MVP}"
 COMPOSE_FILE="$APP_DIR/deploy/compose.prod.yml"
 export RUBLICS_ENV_FILE="$ENV_FILE"
 
+# Значение переменной из .env (последняя строка KEY=…, без кавычек); нет — пусто.
+env_value() {
+  [[ -f "$ENV_FILE" ]] || return 0
+  local line
+  line="$(grep -E "^$1=" "$ENV_FILE" | tail -n1 || true)"
+  line="${line#*=}"
+  line="${line%\"}"; line="${line#\"}"
+  line="${line%\'}"; line="${line#\'}"
+  printf '%s' "$line"
+}
+
+# Демо-стенд demo.<домен> включён (DEMO_ENABLED=1 в .env; DEPLOY.md, «Демо-стенд»).
+demo_enabled() {
+  [[ "$(env_value DEMO_ENABLED)" == "1" ]]
+}
+
 dc() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  # С включённым демо его сервисы (профиль compose `demo`) — свои, а не «сироты» для --remove-orphans
+  if demo_enabled; then
+    COMPOSE_PROFILES=demo docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  else
+    docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"
+  fi
 }
 
 say() { printf '\n==> %s\n' "$*"; }

@@ -19,6 +19,19 @@ x-no-test-flags: &no-test-flags
   E2E_TEST_HOOKS: ""
   DEV_UNLOCK_BONDS: ""
 
+# Демо-стенд demo.<домен> (DEPLOY.md, «Демо-стенд»): профиль compose `demo`, включается DEMO_ENABLED=1 в .env.
+# Своя база rublics_demo и свой пользователь (создаёт migrate → scripts/demo-setup.ts), свой секрет сессий.
+# .env прода демо НЕ получает (ни SMTP, ни пароля основной базы, ни BETTER_AUTH_SECRET): только эти переменные.
+# Пустые значения по умолчанию — чтобы compose не падал, пока демо не включено; секреты дописывает init-env.sh.
+x-demo-env: &demo-env
+  <<: *no-test-flags
+  DEMO_MODE: "1"
+  DATABASE_URL: postgresql://rublics_demo:${DEMO_DB_PASSWORD:-}@db:5432/rublics_demo
+  DOMAIN: demo.${DOMAIN:?}
+  BETTER_AUTH_URL: https://demo.${DOMAIN:?}
+  SMTP_USER: ""
+  SMTP_PASSWORD: ""
+
 services:
   db:
     image: postgres:16-alpine
@@ -46,6 +59,10 @@ services:
       DATABASE_URL: *db-url
       METRICS_WRITER_PASSWORD: ${METRICS_WRITER_PASSWORD:?Запустите deploy/init-env.sh}
       METRICS_READER_PASSWORD: ${METRICS_READER_PASSWORD:?Запустите deploy/init-env.sh}
+      # Демо: без DEMO_ENABLED=1 база демо не трогается
+      DEMO_ENABLED: ${DEMO_ENABLED:-0}
+      DEMO_DB_PASSWORD: ${DEMO_DB_PASSWORD:-}
+      DEMO_DOMAIN: demo.${DOMAIN:?}
     depends_on:
       db:
         condition: service_healthy
@@ -85,6 +102,42 @@ services:
         condition: service_completed_successfully
     expose:
       - "3000"
+
+  # ── Демо-стенд: тот же образ, база rublics_demo, ограничение памяти, чтобы не мешать проду ──
+  app-demo:
+    image: rublics-app:latest
+    pull_policy: never
+    profiles: ["demo"]
+    restart: unless-stopped
+    mem_limit: 700m
+    environment:
+      <<: *demo-env
+      BETTER_AUTH_SECRET: ${DEMO_BETTER_AUTH_SECRET:-}
+      NODE_OPTIONS: --max-old-space-size=512
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+
+  # Котировки ISS (как основной worker), заявки, выплаты, снимки — в базе демо; раз в час удаляет демо-игроков
+  # старше суток. Писем, метрик и очистки данных входа нет.
+  worker-demo:
+    image: rublics-worker:latest
+    pull_policy: never
+    profiles: ["demo"]
+    restart: unless-stopped
+    mem_limit: 300m
+    environment:
+      <<: *demo-env
+      NODE_OPTIONS: --max-old-space-size=200
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   caddy:
     image: caddy:2-alpine

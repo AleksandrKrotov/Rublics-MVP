@@ -15,14 +15,15 @@ const ZERO = D(0);
 /**
  * Снимки за день dayKey (МСК) для всех портфелей, открытых до конца дня, у которых его ещё нет.
  * Идемпотентно (уникальность portfolioId+date в БД).
+ * portfolioIds — только эти портфели (история демо-игрока, src/lib/demo/seed-player.ts); worker не передаёт.
  */
-export async function createDailySnapshots(db: Db, dayKey: string) {
+export async function createDailySnapshots(db: Db, dayKey: string, opts: { portfolioIds?: string[] } = {}) {
   const dayStart = mskDayStart(dayKey);
   const dayEnd = mskDayStart(addDays(dayKey, 1));
   const date = dayKeyToDbDate(dayKey);
 
   const portfolios = await db.portfolio.findMany({
-    where: { createdAt: { lt: dayEnd }, snapshots: { none: { date } } },
+    where: { createdAt: { lt: dayEnd }, snapshots: { none: { date } }, ...(opts.portfolioIds && { id: { in: opts.portfolioIds } }) },
     select: { id: true },
   });
   if (portfolios.length === 0) return 0;

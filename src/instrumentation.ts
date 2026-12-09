@@ -1,3 +1,4 @@
+import { checkDemoMode } from "@/lib/demo/guard";
 import { checkDevUnlockBonds, checkLoginCodeLogging, checkSmtp, checkTestHooks } from "@/lib/login-code-logging";
 
 /**
@@ -13,6 +14,15 @@ export function register() {
       process.exit(1);
     }
   }
+
+  // Демо-стенд: DEMO_MODE=1 только с демо-адресом и базой *_demo (src/lib/demo/guard.ts)
+  const demo = checkDemoMode();
+  if (demo.enabled && !demo.ok) {
+    console.error(`\n✖ Сервер не запущен.\n${demo.error}\n`);
+    process.exit(1);
+  }
+  // В демо писем нет: вход без почты, SMTP не нужен
+  if (demo.enabled) return;
 
   const smtp = checkSmtp();
   if (smtp.mode === "error") {

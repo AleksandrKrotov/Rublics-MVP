@@ -45,6 +45,30 @@ www.{$DOMAIN} {
 	reverse_proxy app:3000
 }
 
+# Демо-стенд без регистрации (DEPLOY.md, «Демо-стенд»): своя база, данные удаляются через сутки.
+# Логи — тот же глобальный фильтр `log default` (без IP, User-Agent, Referer). Поисковикам — не индексировать.
+demo.{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Как у основного сайта: X-Forwarded-For перезаписывается реальным IP (на нём лимит новых демо-игроков)
+	reverse_proxy app-demo:3000
+
+	# Демо выключено (app-demo не запущен) — понятная заглушка вместо 502
+	handle_errors 502 503 {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Демо-версия Рубликса сейчас выключена." 503
+	}
+}
+
 # Метрики продукта (Grafana): вход только по логину и паролю, регистрации и анонимного доступа нет.
 metrics.{$DOMAIN} {
 	encode zstd gzip

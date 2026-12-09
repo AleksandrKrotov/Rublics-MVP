@@ -21,9 +21,10 @@ ARG NODE_OPTIONS
 # Задан только для этой команды — в образ и в рантайм не попадает (там — настоящий из .env).
 RUN BETTER_AUTH_SECRET=build-only-placeholder-not-used-at-runtime BETTER_AUTH_URL=http://localhost pnpm build
 
-# ── Миграции и seed: одноразовый сервис `migrate` в compose ──
+# ── Миграции и seed: одноразовый сервис `migrate` в compose (основная база, метрики, демо) ──
 FROM builder AS migrate
-CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed && pnpm metrics:setup"]
+# Демо-стенд (DEMO_ENABLED=1): база rublics_demo, её пользователь, миграции и справочники — scripts/demo-setup.ts
+CMD ["sh", "-c", "pnpm prisma migrate deploy && pnpm db:seed && pnpm metrics:setup && pnpm demo:setup"]
 
 # ── Фоновый worker: котировки MOEX ISS и ночной снимок портфелей ──
 FROM builder AS worker

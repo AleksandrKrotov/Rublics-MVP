@@ -8,6 +8,7 @@ import { seedLearning } from "./seed/learning";
 import { syncLevels } from "./seed/levels";
 import { seedNews } from "./seed/news";
 import { backfillAchievementXp, checkAllPlayers, COURSE_LESSONS_WHERE } from "../src/lib/achievements/service";
+import { isDemoMode } from "../src/lib/demo/guard";
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -50,7 +51,8 @@ async function main() {
   // Достижения существующим игрокам — по уже сделанному, без тостов (повтор ничего не выдаёт)
   const awarded = await checkAllPlayers(db, { notify: false });
   // XP за достижения, полученные раньше (временно для кейс-чемпионата): один раз, уровень пересчитывается
-  const backfilledXp = await backfillAchievementXp(db);
+  // Демо-стенд: демо-игроки получают достижения без XP (src/lib/demo/seed-player.ts) — не доначисляем
+  const backfilledXp = isDemoMode() ? 0 : await backfillAchievementXp(db);
 
   console.log(
     `seed: ${achievements.length} достижений, ${instruments.length} акций, ${bonds.length} облигаций, ` +

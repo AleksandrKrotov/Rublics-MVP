@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { AchievementToast } from "@/components/achievements/achievement-toast";
 import { BottomNav } from "@/components/bottom-nav";
 import { CompanionHost } from "@/components/character/companion";
+import { DemoBanner } from "@/components/demo/demo-banner";
 import { SplashScreen } from "@/components/splash/splash-screen";
 import { OfflineBanner } from "@/components/offline";
 import { HousingMoveDialog } from "@/components/wardrobe/housing-move";
+import { isDemoMode } from "@/lib/demo/guard";
 import { pendingEntryStep } from "@/lib/player";
 import { requireUser } from "@/lib/session";
 
@@ -26,6 +28,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      {isDemoMode() && <DemoBanner />}
       <main className="mx-auto min-h-app max-w-md px-4 pt-6 pb-[calc(76px+env(safe-area-inset-bottom)+24px)]">
         {children}
       </main>

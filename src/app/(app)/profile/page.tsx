@@ -11,6 +11,7 @@ import { plural } from "@/lib/format";
 import { requireReadyPlayer } from "@/lib/player";
 import { getProfileOverview } from "@/lib/profile/service";
 import { SignOutButton } from "./sign-out-button";
+import { isDemoMode } from "@/lib/demo/guard";
 
 function StartRow({ href, title, sub, divider }: { href: string; title: string; sub: string; divider?: boolean }) {
   return (
@@ -138,7 +139,8 @@ async function Overview() {
 
         <ProfileEventsCard events={events} empty="Здесь появятся пройденные уроки, сданные тесты, новые уровни и сделки." />
 
-        <SignOutButton />
+        {/* Демо-стенд: выхода нет — «Начать заново» в плашке сверху */}
+        {!isDemoMode() && <SignOutButton />}
       </div>
     </>
   );

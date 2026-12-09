@@ -2,13 +2,16 @@
 // исполнение и истечение отложенных заявок, расписание и начисление выплат по облигациям, ночной пересчёт метрик продукта.
 // Один экземпляр на всё приложение. Запуск локально: pnpm worker
 //
+// worker-demo (DEMO_MODE=1, база rublics_demo): те же котировки, заявки, выплаты и снимки — в базе демо;
+// без метрик, очистки данных входа и удаления аккаунтов, зато раз в demo.cleanupMinutes удаляет старых демо-игроков.
+//
 // Надёжность:
 //  - ISS недоступен / отвечает мусором — ошибка логируется, старые данные не трогаются и «стареют»;
 //    сайт показывает «данные задерживаются», сделки закрываются (marketData.staleAfterMinutes);
 //  - задачи не накладываются друг на друга (singleFlight), сбой одной не останавливает остальные;
 //  - перезапуск в любой момент безопасен: снимки идемпотентны, пропущенные дни догоняются по порядку.
 
-import { auth, bonds, marketData, metrics, orders, profile, rating } from "@/config/economy";
+import { auth, bonds, demo, marketData, metrics, orders, profile, rating } from "@/config/economy";
 import { checkAchievements, checkAllPlayers } from "@/lib/achievements/service";
 import { purgeExpiredAccounts } from "@/lib/account/deletion";
 import { cleanupAuthData } from "@/lib/auth-cleanup";
@@ -16,6 +19,8 @@ import { processPayouts } from "@/lib/bonds/payouts";
 import { syncBondSchedules } from "@/lib/bonds/schedule";
 import { executePendingOrders, expireOrders } from "@/lib/trading/orders";
 import { createPrismaClient } from "@/lib/db-client";
+import { purgeExpiredDemoPlayers } from "@/lib/demo/cleanup";
+import { checkDemoMode } from "@/lib/demo/guard";
 import { readCalendar } from "@/lib/market/calendar-store";
 import { metricsDatabaseUrl, refreshMetrics } from "@/lib/metrics/refresh";
 import { dueTasks } from "@/lib/market/refresh";
@@ -168,8 +173,21 @@ const authCleanupTick = singleFlight("очистка данных входа", a
   );
 });
 
+/** worker-demo: демо-игроки старше demo.playerTtlHours — со всеми данными. */
+const demoCleanupTick = singleFlight("удаление демо-игроков", async () => {
+  const deleted = await purgeExpiredDemoPlayers(db);
+  if (deleted > 0) log(`удалено демо-игроков: ${deleted}`);
+});
+
+const demoCheck = checkDemoMode();
+const isDemo = demoCheck.enabled;
+
 async function main() {
-  log("старт");
+  if (demoCheck.enabled && !demoCheck.ok) {
+    log(demoCheck.error);
+    process.exit(1);
+  }
+  log(isDemo ? "старт (демо-стенд)" : "старт");
   await calendarTick();
   // Первый запуск: цены и свечи сразу, затем по расписанию
   lastRun.quotes = lastRun.bars = new Date();
@@ -178,9 +196,13 @@ async function main() {
   await betaTick(); // после свечей: бета считается по дневным свечам из БД
   await bondsTick();
   await ordersTick();
-  await accountsTick();
-  await metricsTick();
-  await authCleanupTick();
+  if (isDemo) {
+    await demoCleanupTick();
+  } else {
+    await accountsTick();
+    await metricsTick();
+    await authCleanupTick();
+  }
 
   const timers = [
     setInterval(marketTick, 60_000),
@@ -190,9 +212,13 @@ async function main() {
     setInterval(betaTick, 60 * 60_000),
     setInterval(ordersTick, orders.checkSeconds * 1000),
     setInterval(bondsTick, bonds.payoutCheckMinutes * 60_000),
-    setInterval(accountsTick, profile.accountDeletionCheckMinutes * 60_000),
-    setInterval(metricsTick, 60_000),
-    setInterval(authCleanupTick, 60_000),
+    ...(isDemo
+      ? [setInterval(demoCleanupTick, demo.cleanupMinutes * 60_000)]
+      : [
+          setInterval(accountsTick, profile.accountDeletionCheckMinutes * 60_000),
+          setInterval(metricsTick, 60_000),
+          setInterval(authCleanupTick, 60_000),
+        ]),
   ];
 
   const stop = async (signal: string) => {

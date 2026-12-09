@@ -1,11 +1,15 @@
 // Удаление аккаунта (макет «15.2»): подтверждение. После — экран /account-deletion с датой и отменой.
 import { profile as cfg } from "@/config/economy";
+import { notFound } from "next/navigation";
+import { isDemoMode } from "@/lib/demo/guard";
 import { requireReadyPlayer } from "@/lib/player";
 import { BackHeader } from "../ui";
 import { DeleteForm } from "./delete-form";
 
 export default async function DeleteAccountPage() {
   await requireReadyPlayer();
+  // Демо-стенд: удаления нет, демо-игрок удаляется сам через сутки
+  if (isDemoMode()) notFound();
   return (
     <div className="flex flex-col gap-4">
       <BackHeader title="Удаление аккаунта" href="/profile/settings" />

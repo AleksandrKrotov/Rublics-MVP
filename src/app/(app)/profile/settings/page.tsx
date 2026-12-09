@@ -6,6 +6,7 @@ import { profile as cfg } from "@/config/economy";
 import { levelTexts, styleTexts } from "@/content/onboarding-survey";
 import { MY_ROUTE_HREF } from "@/lib/onboarding/links";
 import { db } from "@/lib/db";
+import { isDemoMode } from "@/lib/demo/guard";
 import { canChangeNickname, formatDayMonth, nicknameChangeAvailableAt } from "@/lib/nickname/rules";
 import { requireReadyPlayer } from "@/lib/player";
 import { cn } from "@/lib/utils";
@@ -142,6 +143,8 @@ async function Settings() {
           </div>
           <SoonRow sep d={ICON_BELL} title="Уведомления" sub={`Не больше ${cfg.notifications.maxPerDay} в день и не с ${cfg.notifications.quietFrom} до ${cfg.notifications.quietTo}`} />
           <SoonRow sep d={ICON_COPY} title="Копия моих данных" sub="Появится после проверки юристом" />
+          {/* Демо-стенд: аккаунт удаляется сам через сутки — удаления нет */}
+          {!isDemoMode() && (
           <Link href="/profile/settings/delete" className={cn(row, rowSep, "text-brand")}>
             <RowIcon d={ICON_TRASH} />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -152,6 +155,7 @@ async function Settings() {
             </div>
             <Chevron />
           </Link>
+          )}
         </div>
       </section>
     </div>

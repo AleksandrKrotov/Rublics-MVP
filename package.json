@@ -18,9 +18,11 @@
     "worker": "tsx --env-file-if-exists=.env src/worker/index.ts",
     "mail:test": "tsx --env-file-if-exists=.env scripts/mail-test.ts",
     "metrics:setup": "tsx --env-file-if-exists=.env scripts/metrics-setup.ts",
+    "demo:setup": "tsx --env-file-if-exists=.env scripts/demo-setup.ts",
     "metrics:refresh": "tsx --env-file-if-exists=.env scripts/metrics-refresh.ts",
     "test:unit": "vitest run tests/unit",
     "test:e2e": "playwright test",
+    "test:e2e:demo": "playwright test -c playwright.demo.config.ts",
     "test": "vitest run && playwright test",
     "test:integration": "vitest run tests/integration"
   },

@@ -23,6 +23,7 @@ say "Секреты"
 bash "$SCRIPT_DIR/init-env.sh"
 
 # По одному образу: параллельная сборка трёх целей на 4 ГБ RAM может упереться в память.
+# Демо-стенд (app-demo, worker-demo) — те же образы app и worker, отдельно не собирается.
 # Общая стадия builder собирается один раз, следующие берут её из кэша.
 say "Сборка образов (долго; это нормально)"
 for svc in migrate worker app; do
@@ -42,6 +43,17 @@ ok "Миграции применены"
 say "Запуск приложения, worker, Grafana и Caddy"
 dc up -d --no-deps --remove-orphans app worker grafana caddy
 ok "Запущено"
+
+DOMAIN_VALUE="$(env_value DOMAIN)"
+if demo_enabled; then
+  say "Демо-стенд demo.${DOMAIN_VALUE} (тот же образ, база rublics_demo)"
+  dc up -d --no-deps app-demo worker-demo
+  ok "Демо запущено"
+else
+  # Демо выключено: его контейнеры (если были) останавливаем и удаляем; база rublics_demo остаётся
+  dc --profile demo rm -sf app-demo worker-demo >/dev/null 2>&1 || true
+  ok "Демо-стенд выключен. Включить: echo 'DEMO_ENABLED=1' >> ${ENV_FILE} && bash ${SCRIPT_DIR}/update.sh"
+fi
 
 say "Очистка старых образов"
 docker image prune -f >/dev/null

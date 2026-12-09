@@ -2,7 +2,7 @@
 # Создаёт /opt/rublics/.env из deploy/env.production.template.
 # Запуск от пользователя rublics (без sudo): bash deploy/init-env.sh
 # Если .env уже есть — существующие строки не трогает, только дописывает недостающие генерируемые секреты
-# (пароли базы метрик и админа Grafana). Секреты не печатает. Запускается и из update.sh.
+# (пароли базы метрик, админа Grafana, базы и сессий демо-стенда). Секреты не печатает. Запускается и из update.sh.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +15,7 @@ TEMPLATE="$SCRIPT_DIR/env.production.template"
 command -v openssl >/dev/null || die "Нет openssl (его ставит server-setup.sh)."
 
 # Секреты, которые скрипт генерирует сам (hex — безопасно внутри URL подключения к базе)
-GENERATED_KEYS=(METRICS_WRITER_PASSWORD METRICS_READER_PASSWORD GRAFANA_ADMIN_PASSWORD)
+GENERATED_KEYS=(METRICS_WRITER_PASSWORD METRICS_READER_PASSWORD GRAFANA_ADMIN_PASSWORD DEMO_DB_PASSWORD DEMO_BETTER_AUTH_SECRET)
 
 if [[ -e "$ENV_FILE" ]]; then
   added=()
@@ -71,7 +71,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     BETTER_AUTH_SECRET=*) printf "BETTER_AUTH_SECRET='%s'\n" "$BETTER_AUTH_SECRET_VALUE" ;;
     SMTP_USER=*) printf "SMTP_USER='%s'\n" "$SMTP_USER_VALUE" ;;
     SMTP_PASSWORD=*) printf "SMTP_PASSWORD='%s'\n" "$SMTP_PASSWORD_VALUE" ;;
-    METRICS_WRITER_PASSWORD=* | METRICS_READER_PASSWORD=* | GRAFANA_ADMIN_PASSWORD=*)
+    METRICS_WRITER_PASSWORD=* | METRICS_READER_PASSWORD=* | GRAFANA_ADMIN_PASSWORD=* | DEMO_DB_PASSWORD=* | DEMO_BETTER_AUTH_SECRET=*)
       printf "%s='%s'\n" "${line%%=*}" "$(openssl rand -hex 24)" ;;
     *) printf '%s\n' "$line" ;;
   esac
@@ -81,4 +81,4 @@ chmod 600 "$TMP"
 mv "$TMP" "$ENV_FILE"
 trap - EXIT
 
-printf '✔ Создан %s (права 600). Пароли БД, метрик, Grafana и BETTER_AUTH_SECRET сгенерированы.\n' "$ENV_FILE"
+printf '✔ Создан %s (права 600). Пароли БД, метрик, Grafana, демо и BETTER_AUTH_SECRET сгенерированы.\n' "$ENV_FILE"

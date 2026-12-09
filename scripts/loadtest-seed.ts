@@ -13,7 +13,6 @@
  *
  * Отказывается работать без LOADTEST_ALLOW=1 и на продакшене (src/lib/loadtest-guard.ts).
  */
-import { createHmac, randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { auth as authConfig, housing } from "@/config/economy";
@@ -21,6 +20,7 @@ import { createPrismaClient, type Db } from "@/lib/db-client";
 import { checkLoadtestAllowed } from "@/lib/loadtest-guard";
 import { initPlayerState } from "@/lib/player-init";
 import { pickUniquePublicId } from "@/lib/public-id";
+import { authSecret, newSessionToken, sessionCookieName, signSessionToken } from "@/lib/session-token";
 
 const EMAIL_DOMAIN = "loadtest.invalid";
 const NICK_PREFIX = "lt_";
@@ -46,41 +46,6 @@ function parseArgs(argv: string[]): Args {
   }
   if (!args.out) throw new Error("--out — путь к файлу");
   return args;
-}
-
-/** Секрет подписи cookie — тот же выбор, что у Better Auth: первый из BETTER_AUTH_SECRETS, иначе BETTER_AUTH_SECRET / AUTH_SECRET. */
-function authSecret(): string {
-  const list = process.env.BETTER_AUTH_SECRETS?.trim();
-  if (list) {
-    const first = list.split(",")[0]?.trim() ?? "";
-    const value = first.slice(first.indexOf(":") + 1).trim();
-    if (value) return value;
-  }
-  const secret = process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
-  if (!secret) throw new Error("BETTER_AUTH_SECRET не задан: cookie не подписать");
-  return secret;
-}
-
-/** Имя cookie сессии: на https Better Auth добавляет префикс __Secure-. */
-function sessionCookieName(): string {
-  const baseUrl = process.env.BETTER_AUTH_URL?.trim();
-  const secure = baseUrl ? baseUrl.startsWith("https://") : process.env.NODE_ENV === "production";
-  return `${secure ? "__Secure-" : ""}better-auth.session_token`;
-}
-
-/** Подписанное значение cookie, как better-call signCookieValue: encodeURIComponent(`${token}.${base64(HMAC-SHA256)}`). */
-function signSessionToken(token: string, secret: string): string {
-  const signature = createHmac("sha256", secret).update(token).digest("base64");
-  return encodeURIComponent(`${token}.${signature}`);
-}
-
-/** Токен сессии: 32 буквы и цифры, как generateId(32) у Better Auth. */
-function newSessionToken(): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  const bytes = randomBytes(32);
-  let token = "";
-  for (const b of bytes) token += alphabet[b % alphabet.length];
-  return token;
 }
 
 const nicknameOf = (i: number) => `${NICK_PREFIX}${String(i).padStart(4, "0")}`;
