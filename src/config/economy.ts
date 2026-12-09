@@ -510,6 +510,7 @@ export const demo = {
   buyBudget: 12_000,
   /** Сколько бумаг докупить отложенной заявкой и на сколько ниже текущей цены (доля). */
   limitOrder: { lots: 1, discount: 0.03 },
-  /** Вещи гардероба, которые демо-игрок уже купил (коды из wardrobe.prices). */
-  wardrobeItems: ["cap_red", "glasses_round", "plant_ficus"] as const,
+  /** Вещи гардероба, которые демо-игрок уже купил (коды из wardrobe.prices): хватает монет за персонажа и достижения
+   *  (без финального теста блока), растение встаёт в «Студию» (3-й уровень). */
+  wardrobeItems: ["cap_red", "plant_ficus"] as const,
 } as const;

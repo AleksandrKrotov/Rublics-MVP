@@ -1,20 +1,20 @@
-// Демо-игрок «середина пути» (deploy/DEPLOY.md, «Демо-стенд»). Только DEMO_MODE=1 и база *_demo (guard.ts).
+// Демо-игрок «середина пути» (конец 3-го уровня, до 4-го — чуть-чуть) (deploy/DEPLOY.md, «Демо-стенд»). Только DEMO_MODE=1 и база *_demo (guard.ts).
 // Без `server-only`: принимает Db, вызывается route handler'ом app-demo и интеграционным тестом.
 //
 // Всё — теми же путями, что у настоящего игрока, но задним числом (за последние demo.historyDays дней):
 //  - старт: initPlayerState (профиль, кошелёк, стрик, портфель и стартовый капитал через журнал);
 //  - обучение: прогресс шагов, попытки тестов с ответами, награды — grantRewards с теми же ключами
-//    (lesson_read:, lesson_test:, block_test:, quest:, exam:, exam_rubliks:, exam_coins:), стрик — applyActivity;
+//    (lesson_read:, lesson_test:, block_test:, quest:), стрик — applyActivity;
 //  - сделки: заявка MARKET (FILLED) + applyFill по закрытию дневной свечи из нашей базы (журнал TRADE и COMMISSION),
 //    НКД облигации — по расписанию купонов (accruedAt);
 //  - снимки: createDailySnapshots за каждый день истории — графики и Аналитика заполнены;
 //  - достижения: те же правила (evaluate), что у checkAchievements, монеты по редкости. XP за достижения демо
-//    не начисляет: иначе «середина пути» (уровень 4–5) превратится в 7-й уровень (achievements.xp временно крупные);
+//    не начисляет: иначе конец 3-го уровня превратится в 6-й (achievements.xp временно крупные);
 //  - гардероб: buyItem; заявка: placeOrder (настоящая лимитная заявка с резервом).
 // Даты в журнале выставляются задним числом: снимки и Аналитика считают состояние по событиям до конца дня.
 
 import { randomInt, randomUUID } from "node:crypto";
-import { auth as authConfig, coins as coinsCfg, demo, housingStageForLevel, learning, market } from "@/config/economy";
+import { auth as authConfig, coins as coinsCfg, demo, housingStageForLevel, learning, market, xpForLevel } from "@/config/economy";
 import { LEGAL_DOC_IDS } from "@/content/legal";
 import { lookOptions, lookSchema, type LookPart } from "@/content/character";
 import { Prisma } from "@/generated/prisma/client";
@@ -43,25 +43,23 @@ export const DEMO_NICK_PREFIX = "Гость_";
 const D = (v: string | number | Prisma.Decimal) => new Prisma.Decimal(v.toString());
 const HOUR = 60 * 60 * 1000;
 
-// ── План обучения: блок 1 пройден с разными результатами, блок 2 начат ──
+// ── План обучения: конец 3-го уровня — блок 1 пройден до шага 1.8, текущий шаг — урок 1.9 ──
+// Финального теста блока 1 нет: он открыл бы блок 2, дал бы XP и 4-й уровень. Итого 435 XP: 3-й уровень, до 4-го —
+// 15 XP (92,5% полосы). Сумма проверяется при создании (DEMO_XP_RANGE).
 // day — дней назад (МСК), wrong — ошибок в попытке; у квеста — лучшие решения во всех раундах, кроме одного.
 type StepPlan = { slug: string; day: number; wrong?: number; retake?: { day: number; wrong: number } };
 const LEARNING_PLAN: StepPlan[] = [
-  { slug: "money-and-inflation", day: 27, wrong: 0 },
-  { slug: "why-invest", day: 25, wrong: 1 },
-  { slug: "first-10000", day: 24 },
-  { slug: "risk-and-return", day: 22, wrong: 2, retake: { day: 20, wrong: 0 } }, // не сдал, пересдал без ошибок
-  { slug: "money-test", day: 19, wrong: 1 },
-  { slug: "where-to-buy", day: 17, wrong: 1 },
-  { slug: "investor-psychology", day: 15, wrong: 0 },
-  { slug: "everyone-buys", day: 14 },
-  { slug: "strategy-and-rebalancing", day: 12, wrong: 1 },
-  { slug: "what-are-stocks", day: 4, wrong: 1 },
-  { slug: "stock-types", day: 3, wrong: 0 },
-  { slug: "stock-risk-and-return", day: 1, wrong: 2 }, // не сдан: текущий шаг — пересдача
+  { slug: "money-and-inflation", day: 27, wrong: 0 }, // 10 + 50
+  { slug: "why-invest", day: 24, wrong: 1 }, // 10 + 40
+  { slug: "first-10000", day: 21 }, // 30 + 2 × 10
+  { slug: "risk-and-return", day: 17, wrong: 2, retake: { day: 13, wrong: 0 } }, // 10 + 30; не сдал, пересдал без ошибок
+  { slug: "money-test", day: 9, wrong: 1 }, // 80
+  { slug: "where-to-buy", day: 4, wrong: 1 }, // 10 + 40
+  { slug: "investor-psychology", day: 3, wrong: 1 }, // 10 + 40
+  { slug: "everyone-buys", day: 1 }, // 30 + 5 × 5
 ];
-/** Финальный тест блока 1 (кроме первого шага блока 2, всё до него пройдено). */
-const EXAM_PLAN = { block: "money", day: 10, wrong: 2 };
+/** Ожидаемый XP (уровень 3, 85–95% пути до 4-го): контент поменялся — подправить план. */
+const DEMO_XP_RANGE = { min: xpForLevel(3) + 0.85 * (xpForLevel(4) - xpForLevel(3)), max: xpForLevel(4) - 1 };
 /** Дни учёбы без шагов — чтобы серия на Главной была (4 дня подряд до вчера), а «Неделя в деле» — нет. */
 const EXTRA_ACTIVITY_DAYS = [2];
 
@@ -85,14 +83,13 @@ const ACHIEVEMENT_DAYS: Record<string, number> = {
   first_step: 27,
   excellent: 27,
   first_trade: 27,
-  mistakes_fixed: 20,
+  mistakes_fixed: 13,
   first_bond: 18,
   state_creditor: 18,
   not_one_basket: 13,
-  graduate: 10,
 };
 /** На витрину — первое из полученных. */
-const SHOWCASE_PREFERENCE = ["graduate", "not_one_basket", "excellent", "first_trade"];
+const SHOWCASE_PREFERENCE = ["not_one_basket", "excellent", "first_trade"];
 
 function randomLook() {
   const look = Object.fromEntries(
@@ -217,29 +214,6 @@ async function seedLearning(ctx: Ctx) {
       data: { userId, lessonId: step.id, readAt: step.kind === "LESSON" ? at : null, ...progress },
     });
     await grant(ctx, rewards, at);
-  }
-
-  // Финальный тест блока 1
-  const block = await db.learningBlock.findUnique({
-    where: { slug: EXAM_PLAN.block },
-    select: { id: true, questions: { where: { kind: "EXAM" }, orderBy: { order: "asc" }, select: QUESTION_SELECT } },
-  });
-  if (block?.questions.length) {
-    const at = atDay(today, EXAM_PLAN.day, 18);
-    ctx.activity.add(mskDayKey(at));
-    const r = await attempt(ctx, { kind: "EXAM", blockId: block.id, questions: block.questions, wrong: EXAM_PLAN.wrong, at, first: true, xp: learning.exam.xp });
-    if (r.passed) {
-      const ref = { refType: "block", refId: block.id };
-      await grant(
-        ctx,
-        [
-          { currency: "XP", amount: learning.exam.xp, source: "EXAM", key: `exam:${block.id}`, ...ref },
-          { currency: "RUBLIK", amount: learning.exam.rubliks, source: "EXAM", key: `exam_rubliks:${block.id}`, ...ref },
-          { currency: "COIN", amount: coinsCfg.examFirstPass, source: "EXAM", key: `exam_coins:${block.id}`, ...ref },
-        ],
-        at,
-      );
-    }
   }
 }
 
@@ -456,7 +430,10 @@ export async function createDemoPlayer(db: Db, now = new Date()): Promise<DemoPl
     const achievements = await seedAchievements(ctx);
 
     // Жильё — по уровню, без окна «Новое жильё»; потом вещи (интерьер встаёт, если есть место)
-    const wallet = await db.wallet.findUniqueOrThrow({ where: { userId }, select: { level: true } });
+    const wallet = await db.wallet.findUniqueOrThrow({ where: { userId }, select: { level: true, xp: true } });
+    if (wallet.xp < DEMO_XP_RANGE.min || wallet.xp > DEMO_XP_RANGE.max) {
+      console.warn(`Демо: XP ${wallet.xp} вне ${Math.ceil(DEMO_XP_RANGE.min)}–${DEMO_XP_RANGE.max} — проверь план обучения (seed-player.ts)`);
+    }
     await db.profile.update({ where: { userId }, data: { housingStage: housingStageForLevel(wallet.level) } });
     for (const [i, code] of demo.wardrobeItems.entries()) {
       await buyItem(db, userId, code, atDay(today, 8 - i * 2, 20));

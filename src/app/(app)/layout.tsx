@@ -33,7 +33,7 @@ async function PlayerGate({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <OfflineBanner />
-      <BottomNav />
+      <BottomNav hideSoon={isDemoMode()} />
       <AchievementToast />
       <HousingMoveDialog />
       <CompanionHost />

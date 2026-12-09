@@ -5,6 +5,7 @@ import { TestCover } from "@/components/learning/test-cover";
 import { learning } from "@/config/economy";
 import { formatInt, plural } from "@/lib/format";
 import { passNeed } from "@/lib/learning/scoring";
+import { isDemoMode } from "@/lib/demo/guard";
 import { getExam } from "@/lib/learning/service";
 import { requireReadyPlayer } from "@/lib/player";
 import { safeDecode } from "@/lib/safe-redirect";
@@ -16,7 +17,7 @@ async function Exam({ params, searchParams }: { params: Promise<{ block: string 
   if (!data) notFound();
   const { block, exam, questions: n, stepCount } = data;
   if (exam.status === "locked" || exam.status === "soon") redirect("/learn");
-  if (sp.start === "1") return <QuizRunner kind="EXAM" slug={block.slug} caption={`${exam.title} · ${block.title}`} />;
+  if (sp.start === "1") return <QuizRunner kind="EXAM" slug={block.slug} caption={`${exam.title} · ${block.title}`} hideRating={isDemoMode()} />;
   const opens = block.unlocks.map((u) => u.title).join(", ");
   return (
     <TestCover

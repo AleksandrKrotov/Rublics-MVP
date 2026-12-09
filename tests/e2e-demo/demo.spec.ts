@@ -9,9 +9,10 @@ test("демо: вход без регистрации, данные серед�
   await expect(page.getByRole("heading", { name: "Главная" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("demo-banner")).toContainText(`Демо-версия · данные удаляются через ${demo.playerTtlHours} часа`);
   await expect(page.getByRole("button", { name: "Начать заново" })).toBeVisible();
-  // Уровень «середины пути» и серия
-  await expect(page.getByText(/ур\. [45]$/)).toBeVisible();
+  // Конец 3-го уровня (до 4-го — чуть-чуть) и серия; рейтинга (с 5-го уровня) в меню нет
+  await expect(page.getByText(/ур\. 3$/)).toBeVisible();
   await expect(page.getByTestId("streak-count")).not.toHaveText("0");
+  await expect(page.getByRole("navigation", { name: "Основная навигация" })).not.toContainText("Рейтинг");
 
   // ── Портфель: акции разных отраслей, ОФЗ и свободные рублики ──
   await page.goto("/market");

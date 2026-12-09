@@ -56,6 +56,8 @@ type Props = {
   next?: { href: string; title: string } | null;
   /** Мостик к следующему шагу (из урока). */
   bridge?: string | null;
+  /** Демо-стенд: рейтинга там нет — не упоминаем его в итогах. */
+  hideRating?: boolean;
 };
 
 const LETTERS = ["А", "Б", "В", "Г"];
@@ -322,7 +324,7 @@ function StepResult({
   );
 }
 
-export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Props) {
+export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge, hideRating }: Props) {
   const exam = kind === "EXAM";
   const [attempt, setAttempt] = useState<{ id: string; need: number; questions: Question[] } | null>(null);
   const [index, setIndex] = useState(0);
@@ -452,7 +454,7 @@ export function QuizRunner({ kind, slug, caption, lessonHref, next, bridge }: Pr
         {(result.xp > 0 || result.rubliks > 0 || result.alreadyRewarded) && (
           <span className="-mt-1.5 px-1 text-[12px] leading-snug text-t2">
             {result.alreadyRewarded ? "Награда за этот шаг уже получена: XP начисляется только за первое прохождение." : "Награда начисляется только за первое прохождение."}
-            {result.rubliks > 0 && " Рублики — награда за учёбу, в доходность рейтинга не входят."}
+            {result.rubliks > 0 && (hideRating ? " Рублики — награда за учёбу." : " Рублики — награда за учёбу, в доходность рейтинга не входят.")}
             {(result.coins ?? 0) > 0 && " Монеты пригодятся в гардеробе."}
           </span>
         )}
